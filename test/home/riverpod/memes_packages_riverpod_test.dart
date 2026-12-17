@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
-import 'package:memes_manager/memes_package/model/memes_package_model.dart';
+import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/repository/memes_package_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -27,7 +27,7 @@ void main() {
 
     expect(
       container.read(getMemesPackagesRiverpodProvider),
-      const AsyncLoading<List<MemesPackageModel>>(),
+      const AsyncLoading<List<MemePack>>(),
     );
   });
   test('memes packages riverpod loaded data', () async {
@@ -43,21 +43,21 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    container.listen<Future<List<MemesPackageModel>>>(
+    container.listen<Future<List<MemePack>>>(
       getMemesPackagesRiverpodProvider.future,
       (previous, next) {},
     );
 
     expect(
       container.read(getMemesPackagesRiverpodProvider),
-      const AsyncLoading<List<MemesPackageModel>>(),
+      const AsyncLoading<List<MemePack>>(),
     );
 
     await container.read(getMemesPackagesRiverpodProvider.future);
 
     expect(
       container.read(getMemesPackagesRiverpodProvider).value,
-      isA<List<MemesPackageModel>>(),
+      isA<List<MemePack>>(),
     );
   });
 }

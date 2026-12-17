@@ -2,17 +2,23 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
-  test('work directory service can init', () async {
-    final service = WorkDirectoryService(Directory('path'));
+  final service = WorkDirectoryService(Directory('path'));
 
-    expect(service, isInstanceOf<WorkDirectoryService>());
+  test('keeps every pack under the memes directory', () {
+    expect(service.getWorkDirecory().path, p.join('path', 'memes'));
+    expect(
+      service.getPackDirectory('pack').path,
+      p.join('path', 'memes', 'pack'),
+    );
   });
 
-  test('work directory service getWorkDirectory', () async {
-    final service = WorkDirectoryService(Directory('path'));
-
-    expect(service.getWorkDirecory().path, 'path/memes');
+  test('resolves manifest paths, which always use forward slashes', () {
+    expect(
+      service.getPackFile('pack', 'frames/a.png').path,
+      p.join('path', 'memes', 'pack', 'frames', 'a.png'),
+    );
   });
 }

@@ -4,7 +4,7 @@ import 'package:material_hooks/material_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
 import 'package:memes_manager/home/view/memes_grid_view.dart';
-import 'package:memes_manager/memes_package/model/memes_package_model.dart';
+import 'package:memes_manager/memes_package/model/meme_pack.dart';
 
 class HomePage extends ConsumerWidget {
   const new({super.key});
@@ -25,7 +25,7 @@ class HomePage extends ConsumerWidget {
 
 class HomeView extends HookWidget {
   const new({required this.memesPackages, super.key});
-  final List<MemesPackageModel> memesPackages;
+  final List<MemePack> memesPackages;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +40,7 @@ class HomeView extends HookWidget {
               Expanded(
                 child: TabBar(
                   controller: tabController,
-                  tabs: [...memesPackages.map((e) => Tab(text: e.packageName))],
+                  tabs: [...memesPackages.map((e) => Tab(text: e.name))],
                 ),
               ),
               // IconButton(
@@ -54,8 +54,7 @@ class HomeView extends HookWidget {
       body: TabBarView(
         controller: tabController,
         children: [
-          for (final element in memesPackages)
-            MemesGridView(memes: element.memes),
+          for (final element in memesPackages) MemesGridView(pack: element),
         ],
       ),
     );

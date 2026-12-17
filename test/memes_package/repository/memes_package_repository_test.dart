@@ -1,184 +1,241 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:memes_manager/memes_package/model/meme_model.dart';
-import 'package:memes_manager/memes_package/model/memes_package_model.dart';
+import 'package:memes_manager/memes_package/model/meme.dart';
+import 'package:memes_manager/memes_package/model/meme_content.dart';
+import 'package:memes_manager/memes_package/model/meme_pack.dart';
+import 'package:memes_manager/memes_package/model/pack_manifest.dart';
 import 'package:memes_manager/memes_package/repository/memes_package_repository.dart';
+import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
-import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' as p;
 
-class MockWorkDirectoryService extends Mock implements WorkDirectoryService;
-
-class MockDirectory extends Mock implements Directory;
-
-class MockFileStat extends Mock implements FileStat;
-
-class MockMemesPackageRepository extends Mock implements MemesPackageRepository;
+import '../../helpers/media_fixtures.dart';
 
 void main() {
-  late MockWorkDirectoryService mockWorkDirectoryService;
-  late MockDirectory mockDirectory;
-  late MockDirectory mockSubDirectory1;
-  late MockFileStat mockFileStat;
-  group('MemesPackageRepository getAllMemesPackage', () {
-    setUpAll(() {
-      // init mocks
-      mockWorkDirectoryService = MockWorkDirectoryService();
-      mockDirectory = MockDirectory();
-      mockSubDirectory1 = MockDirectory();
-      mockFileStat = MockFileStat();
+  late Directory root;
+  late Directory memes;
+  late WorkDirectoryService workDirectoryService;
+  late MemesPackageRepository repository;
+  final clock = DateTime.utc(2026, 12, 17, 9);
 
-      // impl mock filestat
-      when(() => mockFileStat.type).thenReturn(FileSystemEntityType.directory);
-      // impl mock directory
-      when(() => mockDirectory.path).thenReturn('root/memes');
-      when(mockDirectory.existsSync).thenReturn(true);
-      // impl mock sub directory1
-      when(mockSubDirectory1.statSync).thenReturn(mockFileStat);
-      when(() => mockSubDirectory1.path).thenReturn('root/memes/name_author');
-      // impl mock work directory service
-      when(mockWorkDirectoryService.getWorkDirecory).thenReturn(mockDirectory);
-    });
-    test('memes package repository ...', () async {
-      final memesPackageRepository = MemesPackageRepository(
-        WorkDirectoryService(Directory('root')),
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('memes_manager_test');
+    addTearDown(() => root.delete(recursive: true));
+    memes = Directory(p.join(root.path, 'memes'));
+    workDirectoryService = WorkDirectoryService(root);
+
+    var nextId = 0;
+    repository = MemesPackageRepository(
+      workDirectoryService,
+      newId: () => 'id-${nextId++}',
+      now: () => clock,
+    );
+  });
+
+  Future<void> writeFile(String relativePath, List<int> bytes) async {
+    final file = File(p.join(memes.path, relativePath));
+    await file.create(recursive: true);
+    await file.writeAsBytes(bytes);
+  }
+
+  Map<String, Object?> readManifest(String packId) {
+    final file = File(p.join(memes.path, packId, PackManifest.fileName));
+    return jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+  }
+
+  group('MemesPackageRepository', () {
+    test('is provided with real ids and clock', () async {
+      final container = ProviderContainer(
+        overrides: [appDocumentDirectoryProvider.overrideWithValue(root)],
       );
-      expect(memesPackageRepository, isA<MemesPackageRepository>());
-    });
-    test('creates the work directory on first launch', () async {
-      final missingDirectory = MockDirectory();
-      final service = MockWorkDirectoryService();
-      when(missingDirectory.existsSync).thenReturn(false);
-      when(() => missingDirectory.create(recursive: true))
-          .thenAnswer((_) async => missingDirectory);
-      when(service.getWorkDirecory).thenReturn(missingDirectory);
+      addTearDown(container.dispose);
+      await writeFile('cats/a.png', png());
 
-      final allMemesPackage = await MemesPackageRepository(service)
+      final packs = await container
+          .read(memesPackageRepositoryProvider)
           .getAllMemesPackage();
 
-      expect(allMemesPackage, isEmpty);
-      verify(() => missingDirectory.create(recursive: true)).called(1);
-      verifyNever(missingDirectory.list);
+      expect(packs.single.id, hasLength(36));
+      expect(packs.single.memes.single.id, isNot(packs.single.id));
     });
-    test('base mocks test', () async {
-      // impl mock directory
-      when(mockDirectory.list).thenAnswer((invocation) {
-        return Stream.fromIterable([mockSubDirectory1, File('3')]);
-      });
-      // impl mock sub directory1
-      when(mockSubDirectory1.list).thenAnswer((invocation) {
-        return Stream.fromIterable(<FileSystemEntity>[]);
-      });
 
-      // create running env
-      final container = ProviderContainer(
-        overrides: [
-          workDirectoryServiceProvider.overrideWithValue(
-            mockWorkDirectoryService,
-          ),
-        ],
-      );
-
-      // test filestat
-      expect(mockFileStat.type, FileSystemEntityType.directory);
-
-      // test getWorkDirectory
-      final workDirectoryService = container.read(workDirectoryServiceProvider);
-      expect(workDirectoryService.getWorkDirecory().path, 'root/memes');
-      expect(mockDirectory.path, 'root/memes');
-      expect(
-        await mockDirectory.list().toList(),
-        equals([
-          isA<MockDirectory>().having(
-            (p0) => p0.path,
-            '目录1包含root/memes/name_author',
-            'root/memes/name_author',
-          ),
-          isA<File>().having((p0) => p0.path, '路径为3', '3'),
-        ]),
-      );
+    test('creates the work directory on first launch', () async {
+      expect(await repository.getAllMemesPackage(), isEmpty);
+      expect(memes.existsSync(), isTrue);
     });
-    test('getAllMemesPackage mock test without memes', () async {
-      // impl mock directory
-      when(mockDirectory.list).thenAnswer((invocation) {
-        return Stream.fromIterable([mockSubDirectory1, File('3')]);
-      });
-      // impl mock sub directory1
-      when(mockSubDirectory1.list).thenAnswer((invocation) {
-        return Stream.fromIterable(<FileSystemEntity>[]);
-      });
 
-      // create running env
-      final container = ProviderContainer(
-        overrides: [
-          workDirectoryServiceProvider.overrideWithValue(
-            mockWorkDirectoryService,
-          ),
-        ],
-      );
+    test('ignores loose files in the work directory', () async {
+      await writeFile('stray.png', png());
 
-      // test getAllMemesPackage without memes
-      final memesPackageRepository = container.read(
-        memesPackageRepositoryProvider,
-      );
-      final allMemesPackage = await memesPackageRepository.getAllMemesPackage();
-      expect(
-        allMemesPackage,
-        equals([
-          const MemesPackageModel(
-            packageName: 'name',
-            author: 'author',
-            count: 0,
-            memes: [],
-          ),
-        ]),
-      );
+      expect(await repository.getAllMemesPackage(), isEmpty);
     });
-    test('getAllMemesPackage mock test with memes', () async {
-      // impl mock directory
-      when(mockDirectory.list).thenAnswer((invocation) {
-        return Stream.fromIterable([mockSubDirectory1, File('3')]);
+
+    group('adopting a folder of files', () {
+      test('names the pack after the folder', () async {
+        await writeFile('cats_alice/a.png', png());
+
+        final pack = (await repository.getAllMemesPackage()).single;
+
+        expect(pack.name, 'cats');
+        expect(pack.author, 'alice');
+        expect(pack.createdAt, clock);
       });
-      // impl mock sub directory1
-      when(mockSubDirectory1.list).thenAnswer((invocation) {
-        return Stream.fromIterable([
-          File('root/memes/name_author/1.jpg'),
-          File('root/memes/name_author/2.jpg'),
-          File('root/memes/name_author/3.jpg'),
-          File('root/memes/name_author/4.jpg'),
+
+      test('leaves the author out when the folder has none', () async {
+        await writeFile('cats/a.png', png());
+        await writeFile('dogs_/a.png', png());
+
+        final packs = await repository.getAllMemesPackage();
+
+        expect(packs.map((pack) => pack.name), ['cats', 'dogs']);
+        expect(packs.map((pack) => pack.author), [null, null]);
+      });
+
+      test('describes every supported file, in name order', () async {
+        await writeFile('pack/c.webm', matroska('webm'));
+        await writeFile('pack/a.gif', gif(frameDelays: [10, 10]));
+        await writeFile('pack/d.tgs', tgs());
+        await writeFile('pack/b.png', png());
+
+        final pack = (await repository.getAllMemesPackage()).single;
+
+        expect(pack.memes.map((meme) => meme.content.asset!.relativePath), [
+          'a.gif',
+          'b.png',
+          'c.webm',
+          'd.tgs',
         ]);
+        expect(pack.memes.map((meme) => meme.content.runtimeType), [
+          ImageContent,
+          ImageContent,
+          VideoContent,
+          VectorContent,
+        ]);
+
+        final animated = pack.memes[0].content as ImageContent;
+        expect(animated.animated, isTrue);
+        expect(animated.frameCount, 2);
+        expect(animated.durationMs, 200);
+
+        final still = pack.memes[1];
+        expect(still.addedAt, clock);
+        expect(still.content.asset!.mimeType, 'image/png');
+        expect(still.content.asset!.byteSize, png().length);
+        expect(still.content.asset!.sha256, hasLength(64));
+        expect(
+          (still.content.asset!.width, still.content.asset!.height),
+          (512, 256),
+        );
+
+        final sticker = pack.memes[3].content as VectorContent;
+        expect(sticker.kind, VectorKind.tgs);
+        expect(sticker.durationMs, 3000);
       });
 
-      // create running env
-      final container = ProviderContainer(
-        overrides: [
-          workDirectoryServiceProvider.overrideWithValue(
-            mockWorkDirectoryService,
+      test('detects the format from the content, not the name', () async {
+        await writeFile('pack/really-a-gif.jpg', gif());
+
+        final pack = (await repository.getAllMemesPackage()).single;
+
+        expect(pack.memes.single.content.asset!.mimeType, 'image/gif');
+      });
+
+      test('skips hidden files, folders and unknown formats', () async {
+        await writeFile('pack/a.png', png());
+        await writeFile('pack/.DS_Store', [0, 1, 2]);
+        await writeFile('pack/notes.txt', text('remember the milk'));
+        await writeFile('pack/nested/b.png', png());
+
+        final pack = (await repository.getAllMemesPackage()).single;
+
+        expect(pack.memes, hasLength(1));
+      });
+
+      test('renames the folder to the pack id and writes a manifest', () async {
+        await writeFile('cats_alice/a.png', png());
+
+        final pack = (await repository.getAllMemesPackage()).single;
+
+        expect(Directory(p.join(memes.path, 'cats_alice')).existsSync(), false);
+        expect(
+          workDirectoryService.getPackFile(pack.id, 'a.png').existsSync(),
+          isTrue,
+        );
+        final manifest = readManifest(pack.id);
+        expect(manifest['schemaVersion'], PackManifest.currentSchemaVersion);
+        expect(
+          MemePack.fromJson(manifest['pack']! as Map<String, Object?>),
+          pack,
+        );
+      });
+    });
+
+    group('loading packs', () {
+      test('reads the manifest back without touching the files', () async {
+        await writeFile('cats_alice/a.png', png());
+        final adopted = (await repository.getAllMemesPackage()).single;
+        // The manifest, not the folder, is the source of truth from now on.
+        await writeFile('${adopted.id}/b.png', png());
+
+        final loaded = (await repository.getAllMemesPackage()).single;
+
+        expect(loaded, adopted);
+      });
+
+      test('sorts packs by creation date, then by name', () async {
+        for (final (id, name, day) in [
+          ('3', 'zebra', 2),
+          ('2', 'dogs', 1),
+          ('1', 'cats', 1),
+        ]) {
+          await repository.savePack(
+            MemePack(id: id, name: name, createdAt: DateTime.utc(2026, 1, day)),
+          );
+        }
+
+        final packs = await repository.getAllMemesPackage();
+
+        expect(packs.map((pack) => pack.name), ['cats', 'dogs', 'zebra']);
+      });
+
+      test('rebuilds a damaged manifest and keeps the pack id', () async {
+        await writeFile('pack-7/a.png', png());
+        await writeFile('pack-7/manifest.json', text('{ not json'));
+
+        final pack = (await repository.getAllMemesPackage()).single;
+
+        expect(pack.id, 'pack-7');
+        expect(pack.name, 'pack-7');
+        expect(pack.memes, hasLength(1));
+        expect(readManifest('pack-7')['pack'], isNotNull);
+      });
+    });
+
+    test('savePack stores memes that have no file', () async {
+      final pack = MemePack(
+        id: 'kaomoji',
+        name: '颜文字 / 2026',
+        createdAt: clock,
+        memes: [
+          Meme(
+            id: 'shrug',
+            content: const MemeContent.text(text: r'¯\_(ツ)_/¯'),
+            addedAt: clock,
+            tags: const ['shrug'],
+            emojis: const ['🤷'],
           ),
         ],
       );
 
-      // test getAllMemesPackage with memes
-      final memesPackageRepository = container.read(
-        memesPackageRepositoryProvider,
-      );
-      final allMemesPackage = await memesPackageRepository.getAllMemesPackage();
+      await repository.savePack(pack);
+
+      expect(await repository.getAllMemesPackage(), [pack]);
       expect(
-        allMemesPackage,
-        equals([
-          const MemesPackageModel(
-            packageName: 'name',
-            author: 'author',
-            count: 4,
-            memes: [
-              MemeModel(filePath: 'root/memes/name_author/1.jpg'),
-              MemeModel(filePath: 'root/memes/name_author/2.jpg'),
-              MemeModel(filePath: 'root/memes/name_author/3.jpg'),
-              MemeModel(filePath: 'root/memes/name_author/4.jpg'),
-            ],
-          ),
-        ]),
+        File(p.join(memes.path, 'kaomoji', 'manifest.json.tmp')).existsSync(),
+        isFalse,
       );
     });
   });
