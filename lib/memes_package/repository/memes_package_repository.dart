@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:memes_manager/app/logger/app_log.dart';
+import 'package:memes_manager/memes_package/model/import_summary.dart';
+import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/media_asset.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
@@ -72,6 +75,81 @@ class MemesPackageRepository {
     final directory = _workDirectoryService.getPackDirectory(pack.id);
     await directory.create(recursive: true);
     await _writeManifest(directory, pack);
+  }
+
+  /// Loads the pack identified by [packId], or `null` if there is none.
+  Future<MemePack?> getPack(String packId) async {
+    final directory = _workDirectoryService.getPackDirectory(packId);
+    if (!_manifestOf(directory).existsSync()) return null;
+    return await _loadPack(directory);
+  }
+
+  /// Creates an empty pack.
+  Future<MemePack> createPack({required String name, String? author}) async {
+    final pack = MemePack(
+      id: _newId(),
+      name: name,
+      author: author == null || author.isEmpty ? null : author,
+      createdAt: _now(),
+    );
+    await savePack(pack);
+    return pack;
+  }
+
+  /// Copies [files] into the pack identified by [packId].
+  ///
+  /// A file the pack already holds, whatever its name, is not added twice,
+  /// and a file in a format the app cannot keep is left out.
+  Future<ImportSummary> addMemes(
+    String packId,
+    Iterable<IncomingFile> files,
+  ) async {
+    final pack = await getPack(packId);
+    if (pack == null) throw StateError('No pack with id $packId');
+
+    final directory = _workDirectoryService.getPackDirectory(packId);
+    final hashes = {for (final meme in pack.memes) ?meme.content.asset?.sha256};
+    final added = <Meme>[];
+    var duplicates = 0;
+    var unsupported = 0;
+    for (final file in files) {
+      final bytes = await file.readAsBytes();
+      final fileName = _freeFileName(directory, file.name);
+      final content = _describe(bytes, relativePath: fileName);
+      if (content == null) {
+        unsupported++;
+      } else if (!hashes.add(content.asset!.sha256)) {
+        duplicates++;
+      } else {
+        await File(p.join(directory.path, fileName)).writeAsBytes(bytes);
+        added.add(Meme(id: _newId(), content: content, addedAt: _now()));
+      }
+    }
+
+    if (added.isNotEmpty) {
+      await savePack(pack.copyWith(memes: [...pack.memes, ...added]));
+    }
+    return ImportSummary(
+      added: added.length,
+      duplicates: duplicates,
+      unsupported: unsupported,
+    );
+  }
+
+  /// Picks a file name for [name] that is safe on every file system and not
+  /// taken in [directory].
+  String _freeFileName(Directory directory, String name) {
+    var safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
+    if (safe.isEmpty || safe.startsWith('.') || safe == PackManifest.fileName) {
+      safe = 'meme$safe';
+    }
+    final stem = p.basenameWithoutExtension(safe);
+    final extension = p.extension(safe);
+    var candidate = safe;
+    for (var n = 1; File(p.join(directory.path, candidate)).existsSync(); n++) {
+      candidate = '$stem-$n$extension';
+    }
+    return candidate;
   }
 
   Future<MemePack?> _loadPack(Directory directory) async {
@@ -148,8 +226,9 @@ class MemesPackageRepository {
   Future<MemeContent?> _readContent(
     File file, {
     required String relativePath,
-  }) async {
-    final bytes = await file.readAsBytes();
+  }) async => _describe(await file.readAsBytes(), relativePath: relativePath);
+
+  MemeContent? _describe(Uint8List bytes, {required String relativePath}) {
     final media = sniffMedia(bytes);
     if (media == null) return null;
 

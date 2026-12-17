@@ -1,0 +1,219 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:memes_manager/home/controller/pack_actions.dart';
+import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
+import 'package:memes_manager/intake/service/file_picker_service.dart';
+import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
+import 'package:memes_manager/memes_package/model/import_summary.dart';
+import 'package:memes_manager/memes_package/model/incoming_file.dart';
+import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
+import 'package:path/path.dart' as p;
+
+import '../../helpers/media_fixtures.dart';
+
+IncomingFile _incoming(String name, List<int> bytes) => IncomingFile(
+  name: name,
+  readAsBytes: () async => Uint8List.fromList(bytes),
+);
+
+/// Stands for the system pickers, and for what the user does in them.
+class _FakePicker extends FilePickerService {
+  new(this.downloads);
+
+  /// Where the user saves backups.
+  final Directory downloads;
+
+  List<IncomingFile> picked = [];
+  bool? askedGallery;
+  int cleared = 0;
+
+  /// The backup the user picks to restore, if any.
+  File? backupToRestore;
+
+  /// Whether the user goes through with saving.
+  bool saves = true;
+  File? savedBackup;
+  File? scratchBackup;
+
+  @override
+  Future<List<IncomingFile>> pickMemes({required bool fromGallery}) async {
+    askedGallery = fromGallery;
+    return picked;
+  }
+
+  @override
+  Future<void> clearPicked() async => cleared++;
+
+  @override
+  Future<File?> pickBackup(Directory directory) async {
+    final backup = backupToRestore;
+    if (backup == null) return null;
+    return scratchBackup = backup.copySync(p.join(directory.path, 'r.zip'));
+  }
+
+  @override
+  Future<bool> saveBackup(File backup, {required String fileName}) async {
+    scratchBackup = backup;
+    if (!saves) return false;
+    savedBackup = backup.copySync(p.join(downloads.path, fileName));
+    return true;
+  }
+}
+
+void main() {
+  late Directory temp;
+  late _FakePicker picker;
+  late ProviderContainer container;
+  late PackActions actions;
+
+  ProviderContainer appIn(String name) {
+    final container = ProviderContainer(
+      overrides: [
+        appDocumentDirectoryProvider.overrideWithValue(
+          Directory(p.join(temp.path, name)),
+        ),
+        filePickerServiceProvider.overrideWithValue(picker),
+      ],
+    );
+    addTearDown(container.dispose);
+    return container;
+  }
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('pack_actions_test');
+    addTearDown(() => temp.delete(recursive: true));
+    picker = _FakePicker(
+      Directory(p.join(temp.path, 'downloads'))..createSync(),
+    );
+    container = appIn('app');
+    actions = container.read(packActionsProvider);
+  });
+
+  Future<List<String>> packNames() async => [
+    for (final pack in await container.read(
+      getMemesPackagesRiverpodProvider.future,
+    ))
+      pack.name,
+  ];
+
+  test('a new pack shows up in the list', () async {
+    expect(await packNames(), isEmpty);
+
+    final pack = await actions.createPack(name: '猫猫', author: '甲');
+
+    expect(pack.author, '甲');
+    expect(await packNames(), ['猫猫']);
+  });
+
+  test('added memes show up in the list', () async {
+    final pack = await actions.createPack(name: 'cats');
+    await packNames();
+
+    final summary = await actions.addMemes(pack.id, [
+      _incoming('a.png', png()),
+    ]);
+
+    expect(summary, const ImportSummary(added: 1));
+    final packs = await container.read(getMemesPackagesRiverpodProvider.future);
+    expect(packs.single.memes, hasLength(1));
+  });
+
+  group('picking memes', () {
+    test('adds what the user picked and drops the picker copies', () async {
+      final pack = await actions.createPack(name: 'cats');
+      picker.picked = [
+        _incoming('a.png', png()),
+        _incoming('n.txt', text('x')),
+      ];
+
+      final summary = await actions.pickAndAddMemes(pack.id, fromGallery: true);
+
+      expect(summary, const ImportSummary(added: 1, unsupported: 1));
+      expect(picker.askedGallery, isTrue);
+      expect(picker.cleared, 1);
+    });
+
+    test('does nothing when the user backs out', () async {
+      final pack = await actions.createPack(name: 'cats');
+
+      final summary = await actions.pickAndAddMemes(
+        pack.id,
+        fromGallery: false,
+      );
+
+      expect(summary, isNull);
+      expect(picker.askedGallery, isFalse);
+      expect(picker.cleared, 0);
+    });
+  });
+
+  group('exporting', () {
+    final today = RegExp(r'-\d{8}\.zip$');
+
+    test('saves one pack under its name, made safe for a file', () async {
+      final pack = await actions.createPack(name: 'cats/dogs: 1?');
+      await actions.addMemes(pack.id, [_incoming('a.png', png())]);
+
+      final saved = await actions.exportPacks([pack]);
+
+      expect(saved, isTrue);
+      final name = p.basename(picker.savedBackup!.path);
+      expect(name, startsWith('cats_dogs_ 1_-'));
+      expect(name, matches(today));
+    });
+
+    test('saves several packs as one backup that restores them all', () async {
+      final cats = await actions.createPack(name: 'cats');
+      final dogs = await actions.createPack(name: 'dogs');
+      await actions.addMemes(cats.id, [_incoming('a.png', png())]);
+
+      await actions.exportPacks([cats, dogs]);
+
+      final name = p.basename(picker.savedBackup!.path);
+      expect(name, startsWith('memes-'));
+      expect(name, matches(today));
+      // The working copy is gone, only what the user saved remains.
+      expect(picker.scratchBackup!.existsSync(), isFalse);
+
+      container = appIn('new phone');
+      actions = container.read(packActionsProvider);
+      expect(await packNames(), isEmpty);
+      picker.backupToRestore = picker.savedBackup;
+
+      final summary = await actions.restoreBackup();
+
+      expect(summary, const RestoreSummary(packs: 2, added: 1));
+      expect(await packNames(), ['cats', 'dogs']);
+      expect(picker.scratchBackup!.existsSync(), isFalse);
+      expect(picker.cleared, 1);
+    });
+
+    test('reports when the user does not save', () async {
+      final pack = await actions.createPack(name: 'cats');
+      picker.saves = false;
+
+      expect(await actions.exportPacks([pack]), isFalse);
+      expect(picker.scratchBackup!.existsSync(), isFalse);
+    });
+  });
+
+  group('restoring', () {
+    test('does nothing when the user backs out', () async {
+      expect(await actions.restoreBackup(), isNull);
+      expect(picker.cleared, 0);
+    });
+
+    test('refuses a file that is no backup and cleans up', () async {
+      picker.backupToRestore = File(p.join(temp.path, 'photo.zip'))
+        ..writeAsBytesSync(png());
+
+      await expectLater(actions.restoreBackup(), throwsFormatException);
+
+      expect(picker.scratchBackup!.existsSync(), isFalse);
+      expect(picker.cleared, 1);
+    });
+  });
+}

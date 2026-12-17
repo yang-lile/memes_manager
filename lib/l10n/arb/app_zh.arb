@@ -72,5 +72,79 @@
     "@removeMemesPackageNo": {
         "description": "取消操作按钮"
     },
-    "appTitle": "表情包"
+    "appTitle": "表情包",
+    "menuAddFromFiles": "从文件添加",
+    "@menuAddFromFiles": {
+        "description": "菜单项：用文件浏览器选择要添加的表情"
+    },
+    "menuExportPack": "导出当前表情包组",
+    "@menuExportPack": {
+        "description": "菜单项：把当前表情包组保存为备份文件"
+    },
+    "menuExportAll": "导出全部",
+    "@menuExportAll": {
+        "description": "菜单项：把所有表情包组保存为一个备份文件"
+    },
+    "menuRestore": "从备份恢复",
+    "@menuRestore": {
+        "description": "菜单项：从备份文件恢复表情包组"
+    },
+    "emptyPacksHint": "还没有表情包组。新增一个，或者从备份恢复。",
+    "@emptyPacksHint": {
+        "description": "没有任何表情包组时的提示"
+    },
+    "importSummary": "已添加 {added} 个，重复 {duplicates} 个，不支持 {unsupported} 个",
+    "@importSummary": {
+        "description": "添加表情后的结果提示",
+        "placeholders": {
+            "added": {
+                "type": "int"
+            },
+            "duplicates": {
+                "type": "int"
+            },
+            "unsupported": {
+                "type": "int"
+            }
+        }
+    },
+    "exportDone": "备份已保存",
+    "@exportDone": {
+        "description": "备份文件保存成功的提示"
+    },
+    "restoreSummary": "恢复了 {packs} 个表情包组：新增 {added} 个，已存在 {alreadyPresent} 个，损坏或缺失 {failed} 个",
+    "@restoreSummary": {
+        "description": "从备份恢复后的结果提示",
+        "placeholders": {
+            "packs": {
+                "type": "int"
+            },
+            "added": {
+                "type": "int"
+            },
+            "alreadyPresent": {
+                "type": "int"
+            },
+            "failed": {
+                "type": "int"
+            }
+        }
+    },
+    "restoreInvalid": "这不是有效的备份文件",
+    "@restoreInvalid": {
+        "description": "所选文件不是备份时的提示"
+    },
+    "actionFailed": "操作失败：{error}",
+    "@actionFailed": {
+        "description": "操作出错时的提示",
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "choosePackTitle": "添加到哪个表情包组？",
+    "@choosePackTitle": {
+        "description": "收到其他应用分享的文件时，选择表情包组的对话框标题"
+    }
 }

@@ -1,0 +1,379 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/legacy.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:memes_manager/home/controller/pack_actions.dart';
+import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
+import 'package:memes_manager/home/view/home_page.dart';
+import 'package:memes_manager/intake/service/share_intake_service.dart';
+import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
+import 'package:memes_manager/memes_package/model/import_summary.dart';
+import 'package:memes_manager/memes_package/model/incoming_file.dart';
+import 'package:memes_manager/memes_package/model/meme_pack.dart';
+
+import '../../helpers/helpers.dart';
+
+final _packs = StateProvider<List<MemePack>>((ref) => []);
+
+/// Records what the page asks for, and answers as the test says.
+class _FakeActions implements PackActions {
+  new(this._container);
+
+  final ProviderContainer Function() _container;
+  final calls = <String>[];
+
+  ImportSummary? importSummary = const ImportSummary(added: 2, duplicates: 1);
+  bool saves = true;
+  Future<RestoreSummary?> Function() onRestore = () async =>
+      const RestoreSummary(packs: 1, added: 2, alreadyPresent: 3, failed: 4);
+
+  @override
+  Future<MemePack> createPack({required String name, String? author}) async {
+    calls.add('create $name by $author');
+    final pack = samplePack(name);
+    _container().read(_packs.notifier).update((packs) => [...packs, pack]);
+    return pack;
+  }
+
+  @override
+  Future<ImportSummary> addMemes(
+    String packId,
+    Iterable<IncomingFile> files,
+  ) async {
+    calls.add('add ${[for (final file in files) file.name]} to $packId');
+    return importSummary!;
+  }
+
+  @override
+  Future<ImportSummary?> pickAndAddMemes(
+    String packId, {
+    required bool fromGallery,
+  }) async {
+    calls.add('pick ${fromGallery ? 'gallery' : 'files'} into $packId');
+    return importSummary;
+  }
+
+  @override
+  Future<bool> exportPacks(List<MemePack> packs) async {
+    calls.add('export ${[for (final pack in packs) pack.name]}');
+    return saves;
+  }
+
+  @override
+  Future<RestoreSummary?> restoreBackup() {
+    calls.add('restore');
+    return onRestore();
+  }
+}
+
+/// Lets dialogs, menus and tabs finish moving. The page shows a progress bar
+/// for as long as an action runs, so it may never come to rest.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+}
+
+void main() {
+  late _FakeActions actions;
+  late StreamController<List<IncomingFile>> shares;
+
+  Future<void> pumpHome(WidgetTester tester, List<MemePack> packs) async {
+    shares = StreamController();
+    addTearDown(shares.close);
+    actions = _FakeActions(
+      () => ProviderScope.containerOf(tester.element(find.byType(HomePage))),
+    );
+    await tester.pumpApp(
+      const HomePage(),
+      overrides: [
+        _packs.overrideWith((ref) => packs),
+        getMemesPackagesRiverpodProvider.overrideWith(
+          (ref) => ref.watch(_packs),
+        ),
+        packActionsProvider.overrideWithValue(actions),
+        sharedFilesProvider.overrideWith((ref) => shares.stream),
+      ],
+    );
+    await settle(tester);
+  }
+
+  IncomingFile incoming(String name) => IncomingFile(
+    name: name,
+    readAsBytes: () async => throw UnimplementedError(),
+  );
+
+  group('with no pack yet', () {
+    testWidgets('says so and offers only to create or restore', (tester) async {
+      await pumpHome(tester, []);
+
+      expect(find.text('还没有表情包组。新增一个，或者从备份恢复。'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      expect(find.text('新增表情包组'), findsOneWidget);
+      expect(find.text('从备份恢复'), findsOneWidget);
+      expect(find.text('从文件添加'), findsNothing);
+      expect(find.text('导出全部'), findsNothing);
+    });
+
+    testWidgets('a pack can be created and is shown', (tester) async {
+      await pumpHome(tester, []);
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('新增表情包组'));
+      await settle(tester);
+
+      // A pack needs a name.
+      await tester.tap(find.text('添加'));
+      await settle(tester);
+      expect(find.text('不可为空'), findsOneWidget);
+      expect(actions.calls, isEmpty);
+
+      await tester.enterText(find.byType(TextField).first, ' 猫猫 ');
+      await tester.enterText(find.byType(TextField).last, '作者甲');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+
+      expect(actions.calls, ['create 猫猫 by 作者甲']);
+      expect(find.widgetWithText(Tab, '猫猫'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('backing out of the dialog creates nothing', (tester) async {
+      await pumpHome(tester, []);
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('新增表情包组'));
+      await settle(tester);
+
+      await tester.tap(find.text('取消'));
+      await settle(tester);
+
+      expect(actions.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('files shared by another app go to a new pack', (tester) async {
+      await pumpHome(tester, []);
+
+      shares.add([incoming('a.png')]);
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).first, 'cats');
+      await tester.tap(find.text('添加'));
+      await settle(tester);
+
+      expect(actions.calls, ['create cats by ', 'add [a.png] to id-cats']);
+      expect(find.text('已添加 2 个，重复 1 个，不支持 0 个'), findsOneWidget);
+    });
+
+    testWidgets('shared files are let go when no pack is made', (tester) async {
+      await pumpHome(tester, []);
+
+      shares.add([incoming('a.png')]);
+      await settle(tester);
+      await tester.tap(find.text('取消'));
+      await settle(tester);
+
+      expect(actions.calls, isEmpty);
+    });
+  });
+
+  group('with packs', () {
+    final packs = [imagePack('cats', 1), imagePack('dogs', 2)];
+
+    Future<void> showDogs(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(Tab, 'dogs'));
+      await settle(tester);
+    }
+
+    testWidgets('the button adds from the gallery to the pack on screen', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await settle(tester);
+
+      expect(actions.calls, ['pick gallery into id-dogs']);
+      expect(find.text('已添加 2 个，重复 1 个，不支持 0 个'), findsOneWidget);
+    });
+
+    testWidgets('the menu adds from the file browser', (tester) async {
+      await pumpHome(tester, packs);
+
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('从文件添加'));
+      await settle(tester);
+
+      expect(actions.calls, ['pick files into id-cats']);
+    });
+
+    testWidgets('says nothing when nothing was picked', (tester) async {
+      await pumpHome(tester, packs);
+      actions.importSummary = null;
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await settle(tester);
+
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('exports the pack on screen, or all of them', (tester) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('导出当前表情包组'));
+      await settle(tester);
+      expect(find.text('备份已保存'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('导出全部'));
+      await settle(tester);
+
+      expect(actions.calls, ['export [dogs]', 'export [cats, dogs]']);
+    });
+
+    testWidgets('says nothing when the backup was not saved', (tester) async {
+      await pumpHome(tester, packs);
+      actions.saves = false;
+
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('导出全部'));
+      await settle(tester);
+
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    Future<void> restore(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('从备份恢复'));
+      await settle(tester);
+    }
+
+    testWidgets('tells what a restore brought back', (tester) async {
+      await pumpHome(tester, packs);
+
+      await restore(tester);
+
+      expect(actions.calls, ['restore']);
+      expect(find.text('恢复了 1 个表情包组：新增 2 个，已存在 3 个，损坏或缺失 4 个'), findsOneWidget);
+    });
+
+    testWidgets('says nothing when no backup was picked', (tester) async {
+      await pumpHome(tester, packs);
+      actions.onRestore = () async => null;
+
+      await restore(tester);
+
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('tells when the file is not a backup', (tester) async {
+      await pumpHome(tester, packs);
+      actions.onRestore = () async => throw const FormatException('nope');
+
+      await restore(tester);
+
+      expect(find.text('这不是有效的备份文件'), findsOneWidget);
+    });
+
+    testWidgets('tells when something else goes wrong', (tester) async {
+      await pumpHome(tester, packs);
+      actions.onRestore = () async => throw StateError('disk full');
+
+      await restore(tester);
+
+      expect(find.text('操作失败：Bad state: disk full'), findsOneWidget);
+    });
+
+    testWidgets('shows that it is working, and waits', (tester) async {
+      await pumpHome(tester, packs);
+      final answer = Completer<RestoreSummary?>();
+      actions.onRestore = () => answer.future;
+
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('从备份恢复'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pump();
+      expect(actions.calls, ['restore']);
+
+      answer.complete(null);
+      await settle(tester);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    });
+
+    testWidgets('files shared by another app go to the chosen pack', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+
+      shares.add([incoming('a.png'), incoming('b.gif')]);
+      await settle(tester);
+      expect(find.text('添加到哪个表情包组？'), findsOneWidget);
+      await tester.tap(find.widgetWithText(SimpleDialogOption, 'dogs'));
+      await settle(tester);
+
+      expect(actions.calls, ['add [a.png, b.gif] to id-dogs']);
+      expect(find.text('已添加 2 个，重复 1 个，不支持 0 个'), findsOneWidget);
+      // The pack that received them is the one on screen.
+      expect(find.byType(Image), findsNWidgets(2));
+    });
+
+    testWidgets('shared files are let go when no pack is chosen', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+
+      shares.add([incoming('a.png')]);
+      await settle(tester);
+      await tester.tapAt(const Offset(5, 5));
+      await settle(tester);
+
+      expect(actions.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a new pack comes on screen, the others stay put', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+      expect(find.byType(Image), findsNWidgets(2));
+
+      // Another pack turns up ahead of the one on screen.
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomePage)),
+      );
+      container.read(_packs.notifier).state = [imagePack('ants', 3), ...packs];
+      await settle(tester);
+      expect(find.byType(Image), findsNWidgets(2));
+
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text('新增表情包组'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).first, 'new');
+      await tester.tap(find.text('添加'));
+      await settle(tester);
+
+      expect(find.byType(Image), findsNothing);
+      expect(find.widgetWithText(Tab, 'new'), findsOneWidget);
+    });
+  });
+}

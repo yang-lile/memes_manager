@@ -63,4 +63,19 @@ extension MemeContentX on MemeContent {
     VectorContent(:final asset) => asset,
     TextContent() => null,
   };
+
+  /// This content with its file at [relativePath]. Text content has no file
+  /// and is returned as it is.
+  MemeContent movedTo(String relativePath) => switch (this) {
+    final ImageContent content => content.copyWith.asset(
+      relativePath: relativePath,
+    ),
+    final VideoContent content => content.copyWith.asset(
+      relativePath: relativePath,
+    ),
+    final VectorContent content => content.copyWith.asset(
+      relativePath: relativePath,
+    ),
+    TextContent() => this,
+  };
 }

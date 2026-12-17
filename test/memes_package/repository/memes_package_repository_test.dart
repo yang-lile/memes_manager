@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:memes_manager/memes_package/model/import_summary.dart';
+import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
@@ -211,6 +214,138 @@ void main() {
         expect(pack.name, 'pack-7');
         expect(pack.memes, hasLength(1));
         expect(readManifest('pack-7')['pack'], isNotNull);
+      });
+    });
+
+    group('creating a pack', () {
+      test('stores an empty pack that can be read back', () async {
+        final pack = await repository.createPack(name: '猫猫', author: '作者甲');
+
+        expect(pack.id, 'id-0');
+        expect(pack.createdAt, clock);
+        expect(await repository.getPack('id-0'), pack);
+        expect(await repository.getAllMemesPackage(), [pack]);
+      });
+
+      test('leaves an empty author out', () async {
+        final pack = await repository.createPack(name: 'cats', author: '');
+
+        expect(pack.author, isNull);
+      });
+
+      test('getPack knows nothing of a pack that was never made', () async {
+        expect(await repository.getPack('nope'), isNull);
+      });
+    });
+
+    group('adding memes', () {
+      IncomingFile incoming(String name, List<int> bytes) => IncomingFile(
+        name: name,
+        readAsBytes: () async => Uint8List.fromList(bytes),
+      );
+
+      late String packId;
+      setUp(() async => packId = (await repository.createPack(name: 'p')).id);
+
+      test('copies the files in and describes them', () async {
+        final summary = await repository.addMemes(packId, [
+          incoming('a.png', png(width: 4, height: 2)),
+          incoming('b.gif', gif(frameDelays: [10, 10])),
+        ]);
+
+        expect(summary, const ImportSummary(added: 2));
+        final pack = (await repository.getPack(packId))!;
+        expect(
+          [for (final meme in pack.memes) meme.content.asset!.relativePath],
+          ['a.png', 'b.gif'],
+        );
+        expect(pack.memes.first.addedAt, clock);
+        expect(pack.memes.first.content.asset!.width, 4);
+        expect((pack.memes.last.content as ImageContent).animated, isTrue);
+        expect(
+          File(p.join(memes.path, packId, 'a.png')).readAsBytesSync(),
+          png(width: 4, height: 2),
+        );
+      });
+
+      test('keeps what the pack already had', () async {
+        await repository.addMemes(packId, [incoming('a.png', png())]);
+        await repository.addMemes(packId, [incoming('b.png', png(width: 9))]);
+
+        expect((await repository.getPack(packId))!.memes, hasLength(2));
+      });
+
+      test('does not add the same content twice', () async {
+        await repository.addMemes(packId, [incoming('a.png', png())]);
+
+        final summary = await repository.addMemes(packId, [
+          incoming('copy.png', png()),
+          incoming('new.png', png(width: 9)),
+          incoming('new again.png', png(width: 9)),
+        ]);
+
+        expect(summary, const ImportSummary(added: 1, duplicates: 2));
+        expect((await repository.getPack(packId))!.memes, hasLength(2));
+        expect(
+          File(p.join(memes.path, packId, 'copy.png')).existsSync(),
+          isFalse,
+        );
+      });
+
+      test('leaves unsupported files out and the manifest alone', () async {
+        final before = readManifest(packId);
+
+        final summary = await repository.addMemes(packId, [
+          incoming('notes.txt', text('hello')),
+        ]);
+
+        expect(summary, const ImportSummary(unsupported: 1));
+        expect(readManifest(packId), before);
+        expect(
+          File(p.join(memes.path, packId, 'notes.txt')).existsSync(),
+          isFalse,
+        );
+      });
+
+      test('gives files of the same name a name each', () async {
+        await repository.addMemes(packId, [
+          incoming('a.png', png()),
+          incoming('a.png', png(width: 2)),
+          incoming('a.png', png(width: 3)),
+        ]);
+
+        final pack = (await repository.getPack(packId))!;
+        expect(
+          [for (final meme in pack.memes) meme.content.asset!.relativePath],
+          ['a.png', 'a-1.png', 'a-2.png'],
+        );
+      });
+
+      test(
+        'never lets a file name leave the pack or shadow the manifest',
+        () async {
+          await repository.addMemes(packId, [
+            incoming('../../evil.png', png()),
+            incoming(PackManifest.fileName, png(width: 2)),
+            incoming('.hidden', png(width: 3)),
+            incoming('', png(width: 4)),
+          ]);
+
+          final pack = (await repository.getPack(packId))!;
+          expect(
+            [for (final meme in pack.memes) meme.content.asset!.relativePath],
+            ['meme.._.._evil.png', 'mememanifest.json', 'meme.hidden', 'meme'],
+          );
+          expect(File(p.join(root.path, 'evil.png')).existsSync(), isFalse);
+          expect(readManifest(packId)['pack'], isA<Map<String, Object?>>());
+        },
+      );
+
+      test('refuses a pack that does not exist', () async {
+        await expectLater(
+          repository.addMemes('nope', [incoming('a.png', png())]),
+          throwsStateError,
+        );
       });
     });
 
