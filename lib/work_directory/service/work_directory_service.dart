@@ -8,11 +8,11 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'work_directory_service.g.dart';
 
 @riverpod
-WorkDirectoryService workDirectoryService(WorkDirectoryServiceRef ref) =>
+WorkDirectoryService workDirectoryService(Ref ref) =>
     WorkDirectoryService(ref.watch(appDocumentDirectoryProvider));
 
 class WorkDirectoryService {
-  WorkDirectoryService(this._appDocumentDir);
+  new(this._appDocumentDir);
 
   final Directory _appDocumentDir;
 

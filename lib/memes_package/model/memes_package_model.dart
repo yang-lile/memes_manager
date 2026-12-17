@@ -4,8 +4,8 @@ import 'package:memes_manager/memes_package/model/meme_model.dart';
 part 'memes_package_model.freezed.dart';
 
 @freezed
-class MemesPackageModel with _$MemesPackageModel {
-  const factory MemesPackageModel({
+abstract class MemesPackageModel with _$MemesPackageModel {
+  const factory({
     required String packageName,
     required String author,
     required int count,

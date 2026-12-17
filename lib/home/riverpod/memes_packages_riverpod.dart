@@ -5,9 +5,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'memes_packages_riverpod.g.dart';
 
 @riverpod
-Future<List<MemesPackageModel>> getMemesPackagesRiverpod(
-  GetMemesPackagesRiverpodRef ref,
-) {
+Future<List<MemesPackageModel>> getMemesPackagesRiverpod(Ref ref) {
   final memesPackageRepository = ref.watch(memesPackageRepositoryProvider);
   return memesPackageRepository.getAllMemesPackage();
 }

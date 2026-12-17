@@ -8,14 +8,13 @@ import 'package:memes_manager/memes_package/repository/memes_package_repository.
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
 import 'package:mocktail/mocktail.dart';
 
-class MockWorkDirectoryService extends Mock implements WorkDirectoryService {}
+class MockWorkDirectoryService extends Mock implements WorkDirectoryService;
 
-class MockDirectory extends Mock implements Directory {}
+class MockDirectory extends Mock implements Directory;
 
-class MockFileStat extends Mock implements FileStat {}
+class MockFileStat extends Mock implements FileStat;
 
-class MockMemesPackageRepository extends Mock
-    implements MemesPackageRepository {}
+class MockMemesPackageRepository extends Mock implements MemesPackageRepository;
 
 void main() {
   late MockWorkDirectoryService mockWorkDirectoryService;
@@ -23,54 +22,61 @@ void main() {
   late MockDirectory mockSubDirectory1;
   late MockFileStat mockFileStat;
   group('MemesPackageRepository getAllMemesPackage', () {
-    setUpAll(
-      () {
-        // init mocks
-        mockWorkDirectoryService = MockWorkDirectoryService();
-        mockDirectory = MockDirectory();
-        mockSubDirectory1 = MockDirectory();
-        mockFileStat = MockFileStat();
+    setUpAll(() {
+      // init mocks
+      mockWorkDirectoryService = MockWorkDirectoryService();
+      mockDirectory = MockDirectory();
+      mockSubDirectory1 = MockDirectory();
+      mockFileStat = MockFileStat();
 
-        // impl mock filestat
-        when(() => mockFileStat.type)
-            .thenReturn(FileSystemEntityType.directory);
-        // impl mock directory
-        when(() => mockDirectory.path).thenReturn('root/memes');
-        // impl mock sub directory1
-        when(mockSubDirectory1.statSync).thenReturn(mockFileStat);
-        when(() => mockSubDirectory1.path).thenReturn('root/memes/name_author');
-        // impl mock work directory service
-        when(mockWorkDirectoryService.getWorkDirecory)
-            .thenReturn(mockDirectory);
-      },
-    );
+      // impl mock filestat
+      when(() => mockFileStat.type).thenReturn(FileSystemEntityType.directory);
+      // impl mock directory
+      when(() => mockDirectory.path).thenReturn('root/memes');
+      when(mockDirectory.existsSync).thenReturn(true);
+      // impl mock sub directory1
+      when(mockSubDirectory1.statSync).thenReturn(mockFileStat);
+      when(() => mockSubDirectory1.path).thenReturn('root/memes/name_author');
+      // impl mock work directory service
+      when(mockWorkDirectoryService.getWorkDirecory).thenReturn(mockDirectory);
+    });
     test('memes package repository ...', () async {
-      final memesPackageRepository =
-          MemesPackageRepository(WorkDirectoryService(Directory('root')));
+      final memesPackageRepository = MemesPackageRepository(
+        WorkDirectoryService(Directory('root')),
+      );
       expect(memesPackageRepository, isA<MemesPackageRepository>());
+    });
+    test('creates the work directory on first launch', () async {
+      final missingDirectory = MockDirectory();
+      final service = MockWorkDirectoryService();
+      when(missingDirectory.existsSync).thenReturn(false);
+      when(() => missingDirectory.create(recursive: true))
+          .thenAnswer((_) async => missingDirectory);
+      when(service.getWorkDirecory).thenReturn(missingDirectory);
+
+      final allMemesPackage = await MemesPackageRepository(service)
+          .getAllMemesPackage();
+
+      expect(allMemesPackage, isEmpty);
+      verify(() => missingDirectory.create(recursive: true)).called(1);
+      verifyNever(missingDirectory.list);
     });
     test('base mocks test', () async {
       // impl mock directory
-      when(mockDirectory.list).thenAnswer(
-        (invocation) {
-          return Stream.fromIterable([
-            mockSubDirectory1,
-            File('3'),
-          ]);
-        },
-      );
+      when(mockDirectory.list).thenAnswer((invocation) {
+        return Stream.fromIterable([mockSubDirectory1, File('3')]);
+      });
       // impl mock sub directory1
-      when(mockSubDirectory1.list).thenAnswer(
-        (invocation) {
-          return Stream.fromIterable(<FileSystemEntity>[]);
-        },
-      );
+      when(mockSubDirectory1.list).thenAnswer((invocation) {
+        return Stream.fromIterable(<FileSystemEntity>[]);
+      });
 
       // create running env
       final container = ProviderContainer(
         overrides: [
-          workDirectoryServiceProvider
-              .overrideWithValue(mockWorkDirectoryService),
+          workDirectoryServiceProvider.overrideWithValue(
+            mockWorkDirectoryService,
+          ),
         ],
       );
 
@@ -95,32 +101,27 @@ void main() {
     });
     test('getAllMemesPackage mock test without memes', () async {
       // impl mock directory
-      when(mockDirectory.list).thenAnswer(
-        (invocation) {
-          return Stream.fromIterable([
-            mockSubDirectory1,
-            File('3'),
-          ]);
-        },
-      );
+      when(mockDirectory.list).thenAnswer((invocation) {
+        return Stream.fromIterable([mockSubDirectory1, File('3')]);
+      });
       // impl mock sub directory1
-      when(mockSubDirectory1.list).thenAnswer(
-        (invocation) {
-          return Stream.fromIterable(<FileSystemEntity>[]);
-        },
-      );
+      when(mockSubDirectory1.list).thenAnswer((invocation) {
+        return Stream.fromIterable(<FileSystemEntity>[]);
+      });
 
       // create running env
       final container = ProviderContainer(
         overrides: [
-          workDirectoryServiceProvider
-              .overrideWithValue(mockWorkDirectoryService),
+          workDirectoryServiceProvider.overrideWithValue(
+            mockWorkDirectoryService,
+          ),
         ],
       );
 
       // test getAllMemesPackage without memes
-      final memesPackageRepository =
-          container.read(memesPackageRepositoryProvider);
+      final memesPackageRepository = container.read(
+        memesPackageRepositoryProvider,
+      );
       final allMemesPackage = await memesPackageRepository.getAllMemesPackage();
       expect(
         allMemesPackage,
@@ -136,37 +137,32 @@ void main() {
     });
     test('getAllMemesPackage mock test with memes', () async {
       // impl mock directory
-      when(mockDirectory.list).thenAnswer(
-        (invocation) {
-          return Stream.fromIterable([
-            mockSubDirectory1,
-            File('3'),
-          ]);
-        },
-      );
+      when(mockDirectory.list).thenAnswer((invocation) {
+        return Stream.fromIterable([mockSubDirectory1, File('3')]);
+      });
       // impl mock sub directory1
-      when(mockSubDirectory1.list).thenAnswer(
-        (invocation) {
-          return Stream.fromIterable([
-            File('root/memes/name_author/1.jpg'),
-            File('root/memes/name_author/2.jpg'),
-            File('root/memes/name_author/3.jpg'),
-            File('root/memes/name_author/4.jpg'),
-          ]);
-        },
-      );
+      when(mockSubDirectory1.list).thenAnswer((invocation) {
+        return Stream.fromIterable([
+          File('root/memes/name_author/1.jpg'),
+          File('root/memes/name_author/2.jpg'),
+          File('root/memes/name_author/3.jpg'),
+          File('root/memes/name_author/4.jpg'),
+        ]);
+      });
 
       // create running env
       final container = ProviderContainer(
         overrides: [
-          workDirectoryServiceProvider
-              .overrideWithValue(mockWorkDirectoryService),
+          workDirectoryServiceProvider.overrideWithValue(
+            mockWorkDirectoryService,
+          ),
         ],
       );
 
       // test getAllMemesPackage with memes
-      final memesPackageRepository =
-          container.read(memesPackageRepositoryProvider);
+      final memesPackageRepository = container.read(
+        memesPackageRepositoryProvider,
+      );
       final allMemesPackage = await memesPackageRepository.getAllMemesPackage();
       expect(
         allMemesPackage,

@@ -6,18 +6,19 @@ import 'package:memes_manager/memes_package/repository/memes_package_repository.
 import 'package:mocktail/mocktail.dart';
 
 class _MockMemesPackageRepository extends Mock
-    implements MemesPackageRepository {}
+    implements MemesPackageRepository;
 
 void main() {
   test('memes packages riverpod init state', () async {
     final mockMemesPackageRepository = _MockMemesPackageRepository();
     when(mockMemesPackageRepository.getAllMemesPackage)
-        .thenAnswer((invocation) => Future.value([]));
+        .thenAnswer((invocation) => Future.syncValue([]));
 
     final container = ProviderContainer(
       overrides: [
-        memesPackageRepositoryProvider
-            .overrideWithValue(mockMemesPackageRepository),
+        memesPackageRepositoryProvider.overrideWithValue(
+          mockMemesPackageRepository,
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -32,12 +33,13 @@ void main() {
   test('memes packages riverpod loaded data', () async {
     final mockMemesPackageRepository = _MockMemesPackageRepository();
     when(mockMemesPackageRepository.getAllMemesPackage)
-        .thenAnswer((invocation) => Future.value([]));
+        .thenAnswer((invocation) => Future.syncValue([]));
 
     final container = ProviderContainer(
       overrides: [
-        memesPackageRepositoryProvider
-            .overrideWithValue(mockMemesPackageRepository),
+        memesPackageRepositoryProvider.overrideWithValue(
+          mockMemesPackageRepository,
+        ),
       ],
     );
     addTearDown(container.dispose);

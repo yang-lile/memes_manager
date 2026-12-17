@@ -1,7 +1,7 @@
 name: memes_manager
 
 concurrency:
-  group: $-$
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -14,16 +14,19 @@ on:
 
 jobs:
   semantic-pull-request:
-    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/semantic_pull_request.yml@v1
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/semantic_pull_request.yml@v2
 
   build:
-    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/flutter_package.yml@v1
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/flutter_package.yml@v2
     with:
-      flutter_channel: stable
-      setup: dart run build_runner build --delete-conflicting-outputs
+      # Keep in sync with .fvmrc
+      flutter_version: "3.50.3"
+      setup: dart run build_runner build
+      # Generated code is not expected to be covered.
+      coverage_excludes: "**/{*.g.dart,*.freezed.dart,l10n/gen/*.dart}"
 
   spell-check:
-    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/spell_check.yml@v1
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/spell_check.yml@v2
     with:
       includes: |
         **/*.md

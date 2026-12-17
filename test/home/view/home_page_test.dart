@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
 import 'package:memes_manager/home/view/home_page.dart';
 import 'package:memes_manager/home/view/memes_grid_view.dart';
@@ -21,12 +20,10 @@ void main() {
         ),
       ];
       await tester.pumpApp(
-        ProviderScope(
-          overrides: [
-            getMemesPackagesRiverpodProvider.overrideWith((ref) => list),
-          ],
-          child: const HomePage(),
-        ),
+        const HomePage(),
+        overrides: [
+          getMemesPackagesRiverpodProvider.overrideWith((ref) => list),
+        ],
       );
       expect(find.byType(HomeView), findsOneWidget);
       expect(find.byType(Image), findsNothing);
@@ -45,13 +42,12 @@ void main() {
         ),
       ];
       await tester.pumpApp(
-        ProviderScope(
-          overrides: [
-            getMemesPackagesRiverpodProvider
-                .overrideWith((ref) => Future.value(list)),
-          ],
-          child: const HomePage(),
-        ),
+        const HomePage(),
+        overrides: [
+          getMemesPackagesRiverpodProvider.overrideWith(
+            (ref) => Future.syncValue(list),
+          ),
+        ],
       );
       // loading...
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -68,9 +64,7 @@ void main() {
           packageName: 'packageName1',
           author: 'author1',
           count: 1,
-          memes: [
-            MemeModel(filePath: 'filePath1'),
-          ],
+          memes: [MemeModel(filePath: 'filePath1')],
         ),
         const MemesPackageModel(
           packageName: 'packageName2',
@@ -93,13 +87,12 @@ void main() {
         ),
       ];
       await tester.pumpApp(
-        ProviderScope(
-          overrides: [
-            getMemesPackagesRiverpodProvider
-                .overrideWith((ref) => Future.value(list)),
-          ],
-          child: const HomePage(),
-        ),
+        const HomePage(),
+        overrides: [
+          getMemesPackagesRiverpodProvider.overrideWith(
+            (ref) => Future.syncValue(list),
+          ),
+        ],
       );
       // loading...
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -114,19 +107,11 @@ void main() {
       expect(find.byType(Image), findsNWidgets(1));
 
       // scoll to second page
-      await tester.fling(
-        find.byType(TabBarView),
-        const Offset(-200, 0),
-        1500,
-      );
+      await tester.fling(find.byType(TabBarView), const Offset(-200, 0), 1500);
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsNWidgets(2));
 
-      await tester.fling(
-        find.byType(TabBarView),
-        const Offset(-200, 0),
-        1500,
-      );
+      await tester.fling(find.byType(TabBarView), const Offset(-200, 0), 1500);
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsNWidgets(3));
     });

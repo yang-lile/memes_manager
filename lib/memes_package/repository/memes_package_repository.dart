@@ -9,16 +9,21 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'memes_package_repository.g.dart';
 
 @riverpod
-MemesPackageRepository memesPackageRepository(MemesPackageRepositoryRef ref) =>
+MemesPackageRepository memesPackageRepository(Ref ref) =>
     MemesPackageRepository(ref.watch(workDirectoryServiceProvider));
 
 class MemesPackageRepository {
-  MemesPackageRepository(this._workDirectoryService);
+  new(this._workDirectoryService);
 
   final WorkDirectoryService _workDirectoryService;
 
   Future<List<MemesPackageModel>> getAllMemesPackage() async {
     final workDirectory = _workDirectoryService.getWorkDirecory();
+    if (!workDirectory.existsSync()) {
+      // First launch: nothing has been imported yet.
+      await workDirectory.create(recursive: true);
+      return [];
+    }
     final workDirectories = await workDirectory.list().toList();
     final memesPackageModels = <MemesPackageModel>[];
 
@@ -26,8 +31,9 @@ class MemesPackageRepository {
       if (element.statSync().type == FileSystemEntityType.directory) {
         final directory = element as Directory;
 
-        final basenameWithoutExtension =
-            p.basenameWithoutExtension(directory.path);
+        final basenameWithoutExtension = p.basenameWithoutExtension(
+          directory.path,
+        );
         final split = basenameWithoutExtension.split('_');
         final list = await directory.list().toList();
         final count = list.length;

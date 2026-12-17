@@ -7,62 +7,56 @@ import 'package:memes_manager/app/logger/app_log.dart';
 import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
 import 'package:path_provider/path_provider.dart';
 
-class AppProviderObserver extends ProviderObserver {
-  const AppProviderObserver();
+final class AppProviderObserver extends ProviderObserver {
+  const new();
 
   @override
-  void didAddProvider(
-    ProviderBase<Object?> provider,
-    Object? value,
-    ProviderContainer container,
-  ) {
+  void didAddProvider(ProviderObserverContext context, Object? value) {
     logger.t('''
 didAddProvider{
-  provider: ${provider.name ?? provider.runtimeType}, container: $container,
+  provider: ${_nameOf(context)}, container: ${context.container},
   initValue: $value,
 }''');
   }
 
   @override
   void providerDidFail(
-    ProviderBase<Object?> provider,
+    ProviderObserverContext context,
     Object error,
     StackTrace stackTrace,
-    ProviderContainer container,
   ) {
     logger.e('''
 providerDidFail{
-  provider: ${provider.name ?? provider.runtimeType}, container: $container,
-  error: $error, stackTrace: $stackTrace, 
+  provider: ${_nameOf(context)}, container: ${context.container},
+  error: $error, stackTrace: $stackTrace,
 }''');
   }
 
   @override
   void didUpdateProvider(
-    ProviderBase<Object?> provider,
+    ProviderObserverContext context,
     Object? previousValue,
     Object? newValue,
-    ProviderContainer container,
   ) {
     logger.t('''
 didUpdateProvider{
-  provider: ${provider.name ?? provider.runtimeType}, container: $container,
+  provider: ${_nameOf(context)}, container: ${context.container},
   previousValue: $previousValue,
   newValue: $newValue,
 }''');
   }
 
   @override
-  void didDisposeProvider(
-    ProviderBase<Object?> provider,
-    ProviderContainer container,
-  ) {
+  void didDisposeProvider(ProviderObserverContext context) {
     logger.d('''
 didDisposeProvider{
-  provider: ${provider.name ?? provider.runtimeType},
-  container: $container,
+  provider: ${_nameOf(context)},
+  container: ${context.container},
 }''');
   }
+
+  Object _nameOf(ProviderObserverContext context) =>
+      context.provider.name ?? context.provider.runtimeType;
 }
 
 Future<void> bootstrap(FutureOr<Widget> Function() builder) async {

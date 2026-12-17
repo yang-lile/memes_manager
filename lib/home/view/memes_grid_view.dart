@@ -1,14 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:memes_manager/memes_package/model/meme_model.dart';
 
 class MemesGridView extends ConsumerWidget {
-  const MemesGridView({
-    required this.memes,
-    super.key,
-  });
+  const new({required this.memes, super.key});
 
   final List<MemeModel> memes;
 
@@ -19,7 +16,7 @@ class MemesGridView extends ConsumerWidget {
         maxCrossAxisExtent: 100,
       ),
       itemCount: memes.length,
-      itemBuilder: (BuildContext context, int index) {
+      itemBuilder: (context, index) {
         return Padding(
           padding: const EdgeInsets.all(4),
           child: Image.file(File(memes[index].filePath)),
