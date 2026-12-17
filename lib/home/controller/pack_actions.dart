@@ -44,6 +44,25 @@ class PackActions {
     return summary;
   }
 
+  Future<void> renamePack(
+    String packId, {
+    required String name,
+    String? author,
+  }) async {
+    await _repository.renamePack(packId, name: name, author: author);
+    _ref.invalidate(getMemesPackagesRiverpodProvider);
+  }
+
+  Future<void> deletePack(String packId) async {
+    await _repository.deletePack(packId);
+    _ref.invalidate(getMemesPackagesRiverpodProvider);
+  }
+
+  Future<void> deleteMeme(String packId, String memeId) async {
+    await _repository.deleteMeme(packId, memeId);
+    _ref.invalidate(getMemesPackagesRiverpodProvider);
+  }
+
   /// Offers [meme] to other apps, and counts it as used unless the user
   /// backed out.
   Future<void> shareMeme(String packId, Meme meme) async {

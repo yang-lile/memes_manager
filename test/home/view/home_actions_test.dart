@@ -57,6 +57,35 @@ class _FakeActions implements PackActions {
   }
 
   @override
+  Future<void> renamePack(
+    String packId, {
+    required String name,
+    String? author,
+  }) async {
+    calls.add('rename $packId to $name by $author');
+    _container()
+        .read(_packs.notifier)
+        .update(
+          (packs) => [
+            for (final pack in packs)
+              if (pack.id == packId) pack.copyWith(name: name) else pack,
+          ],
+        );
+  }
+
+  @override
+  Future<void> deletePack(String packId) async {
+    calls.add('delete $packId');
+    _container()
+        .read(_packs.notifier)
+        .update((packs) => [...packs.where((pack) => pack.id != packId)]);
+  }
+
+  @override
+  Future<void> deleteMeme(String packId, String memeId) async =>
+      calls.add('delete $memeId of $packId');
+
+  @override
   Future<void> shareMeme(String packId, Meme meme) async =>
       calls.add('share ${meme.id} of $packId');
 
@@ -206,6 +235,110 @@ void main() {
 
       expect(actions.calls, ['pick gallery into id-dogs']);
       expect(find.text('已添加 2 个，重复 1 个，不支持 0 个'), findsOneWidget);
+    });
+
+    Future<void> choose(WidgetTester tester, String item) async {
+      await tester.tap(find.byTooltip('显示菜单'));
+      await settle(tester);
+      await tester.tap(find.text(item));
+      await settle(tester);
+    }
+
+    testWidgets('the menu renames the pack on screen', (tester) async {
+      final author = imagePack('dogs', 2).copyWith(author: '作者甲');
+      await pumpHome(tester, [imagePack('cats', 1), author]);
+      await showDogs(tester);
+      await choose(tester, '重命名当前表情包组');
+
+      // The dialog starts from what the pack is called now.
+      expect(find.text('重命名表情包组'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'dogs'), findsOneWidget);
+      expect(find.widgetWithText(TextField, '作者甲'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, 'puppies');
+      await tester.tap(find.text('确定'));
+      await settle(tester);
+
+      expect(actions.calls, ['rename id-dogs to puppies by 作者甲']);
+      expect(find.widgetWithText(Tab, 'puppies'), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'dogs'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      // The renamed pack stays on screen.
+      expect(find.byType(Image), findsNWidgets(2));
+    });
+
+    testWidgets('backing out of renaming changes nothing', (tester) async {
+      await pumpHome(tester, packs);
+      await choose(tester, '重命名当前表情包组');
+
+      await tester.tap(find.text('取消'));
+      await settle(tester);
+
+      expect(actions.calls, isEmpty);
+    });
+
+    testWidgets('the menu deletes the pack on screen, once confirmed', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+      await choose(tester, '删除当前表情包组');
+
+      expect(find.text('是否删除dogs？'), findsOneWidget);
+      expect(find.text('其中包含了2个表情包。'), findsOneWidget);
+      expect(actions.calls, isEmpty);
+
+      await tester.tap(find.text('确定'));
+      await settle(tester);
+
+      expect(actions.calls, ['delete id-dogs']);
+      expect(find.text('已删除dogs'), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'dogs'), findsNothing);
+      // The pack that is left comes on screen.
+      expect(find.byType(Image), findsOneWidget);
+    });
+
+    testWidgets('a pack is kept when deleting is not confirmed', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      await choose(tester, '删除当前表情包组');
+
+      await tester.tap(find.text('取消'));
+      await settle(tester);
+
+      expect(actions.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.widgetWithText(Tab, 'cats'), findsOneWidget);
+    });
+
+    testWidgets('deleting the last pack leaves the empty page', (tester) async {
+      await pumpHome(tester, [imagePack('cats', 1)]);
+      await choose(tester, '删除当前表情包组');
+
+      await tester.tap(find.text('确定'));
+      await settle(tester);
+
+      expect(find.text('还没有表情包组。新增一个，或者从备份恢复。'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+    });
+
+    testWidgets('a long press on a meme offers to delete it', (tester) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+
+      await tester.longPress(find.byType(Image).last);
+      await settle(tester);
+      await tester.tap(find.text('删除'));
+      await settle(tester);
+      expect(find.text('删除这个表情？'), findsOneWidget);
+      expect(actions.calls, isEmpty);
+
+      await tester.tap(find.widgetWithText(FilledButton, '删除'));
+      await settle(tester);
+
+      expect(actions.calls, ['delete dogs-2.png of id-dogs']);
+      expect(find.text('已删除'), findsOneWidget);
     });
 
     testWidgets('a tap on a meme shares it', (tester) async {

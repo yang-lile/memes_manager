@@ -29,7 +29,10 @@ class MemesGridView extends StatelessWidget {
   }
 }
 
-/// Renders one meme according to what it is made of. A tap shares it.
+enum _MemeAction { share, delete }
+
+/// Renders one meme according to what it is made of. A tap shares it, and a
+/// long press offers what else can be done with it.
 class MemeTile extends ConsumerWidget {
   const new({required this.packId, required this.meme, super.key});
 
@@ -41,19 +44,80 @@ class MemeTile extends ConsumerWidget {
     final workDirectory = ref.watch(workDirectoryServiceProvider);
     final l10n = context.l10n;
 
-    Future<void> share() async {
+    /// Runs [action], then says it is [done], or how it failed.
+    Future<void> attempt(Future<void> Function() action, {String? done}) async {
       final messenger = ScaffoldMessenger.of(context);
+      String? message;
       try {
-        await ref.read(packActionsProvider).shareMeme(packId, meme);
+        await action();
+        message = done;
       } on Object catch (error) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.actionFailed(error.toString()))),
-        );
+        message = l10n.actionFailed(error.toString());
       }
+      if (message != null) {
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+
+    Future<void> share() {
+      final actions = ref.read(packActionsProvider);
+      return attempt(() => actions.shareMeme(packId, meme));
+    }
+
+    /// Offers what else can be done with the meme.
+    Future<void> showOptions() async {
+      final actions = ref.read(packActionsProvider);
+      final choice = await showModalBottomSheet<_MemeAction>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: Text(l10n.memeShare),
+                onTap: () => Navigator.of(context).pop(_MemeAction.share),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: Text(l10n.deleteMeme),
+                onTap: () => Navigator.of(context).pop(_MemeAction.delete),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (choice == _MemeAction.share) await share();
+      if (choice != _MemeAction.delete || !context.mounted) return;
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l10n.deleteMemeTitle),
+          content: Text(l10n.deleteMemeContent),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l10n.removeMemesPackageNo),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.deleteMeme),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted) return;
+      await attempt(
+        () => actions.deleteMeme(packId, meme.id),
+        done: l10n.memeDeleted,
+      );
     }
 
     return InkWell(
       onTap: share,
+      onLongPress: showOptions,
       borderRadius: BorderRadius.circular(8),
       child: switch (meme.content) {
         ImageContent(:final asset) => Image.file(

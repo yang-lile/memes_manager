@@ -1,25 +1,31 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memes_manager/l10n/l10n.dart';
+import 'package:memes_manager/memes_package/model/meme_pack.dart';
 
 typedef NewPack = ({String name, String author});
 
-/// Asks for the name and author of a pack to create. Returns `null` when the
-/// user backs out.
-Future<NewPack?> showCreatePackDialog(BuildContext context) =>
-    showDialog<NewPack>(
-      context: context,
-      builder: (context) => const CreatePackDialog(),
-    );
+/// Asks for the name and author of a pack to create, or the new ones of the
+/// pack to [rename]. Returns `null` when the user backs out.
+Future<NewPack?> showCreatePackDialog(
+  BuildContext context, {
+  MemePack? rename,
+}) => showDialog<NewPack>(
+  context: context,
+  builder: (context) => CreatePackDialog(rename: rename),
+);
 
 class CreatePackDialog extends HookWidget {
-  const new({super.key});
+  const new({this.rename, super.key});
+
+  /// The pack being renamed, if the dialog is not making a new one.
+  final MemePack? rename;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final name = useTextEditingController();
-    final author = useTextEditingController();
+    final name = useTextEditingController(text: rename?.name);
+    final author = useTextEditingController(text: rename?.author);
     final nameMissing = useState(false);
 
     void submit() {
@@ -32,7 +38,9 @@ class CreatePackDialog extends HookWidget {
     }
 
     return AlertDialog(
-      title: Text(l10n.addMemesPackageTitle),
+      title: Text(
+        rename == null ? l10n.addMemesPackageTitle : l10n.renamePackTitle,
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -63,7 +71,11 @@ class CreatePackDialog extends HookWidget {
         ),
         FilledButton(
           onPressed: submit,
-          child: Text(l10n.addMemesPackageConfirm),
+          child: Text(
+            rename == null
+                ? l10n.addMemesPackageConfirm
+                : l10n.removeMemesPackageYes,
+          ),
         ),
       ],
     );

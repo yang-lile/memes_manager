@@ -146,5 +146,42 @@
     "choosePackTitle": "添加到哪个表情包组？",
     "@choosePackTitle": {
         "description": "收到其他应用分享的文件时，选择表情包组的对话框标题"
+    },
+    "menuRenamePack": "重命名当前表情包组",
+    "@menuRenamePack": {
+        "description": "菜单项：修改当前表情包组的名称和作者"
+    },
+    "menuDeletePack": "删除当前表情包组",
+    "@menuDeletePack": {
+        "description": "菜单项：删除当前表情包组"
+    },
+    "renamePackTitle": "重命名表情包组",
+    "@renamePackTitle": {
+        "description": "重命名表情包组的对话框标题"
+    },
+    "packDeleted": "已删除{name}",
+    "@packDeleted": {
+        "description": "删除表情包组后的提示",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "memeShare": "分享",
+    "@memeShare": {
+        "description": "长按表情后的菜单项：分享这个表情"
+    },
+    "deleteMemeTitle": "删除这个表情？",
+    "@deleteMemeTitle": {
+        "description": "删除单个表情的确认对话框标题"
+    },
+    "deleteMemeContent": "删除后无法恢复。",
+    "@deleteMemeContent": {
+        "description": "删除单个表情的确认对话框内容"
+    },
+    "memeDeleted": "已删除",
+    "@memeDeleted": {
+        "description": "删除单个表情后的提示"
     }
 }

@@ -374,6 +374,137 @@ void main() {
       });
     });
 
+    group('renaming a pack', () {
+      test('changes its name and author, and nothing else', () async {
+        final pack = await repository.createPack(name: 'cats', author: 'me');
+        await repository.addMemes(pack.id, [
+          IncomingFile(name: 'a.png', readAsBytes: () async => png()),
+        ]);
+        final before = (await repository.getPack(pack.id))!;
+
+        await repository.renamePack(pack.id, name: '猫/猫', author: 'you');
+
+        expect(
+          await repository.getPack(pack.id),
+          before.copyWith(name: '猫/猫', author: 'you'),
+        );
+        expect(File(p.join(memes.path, pack.id, 'a.png')).existsSync(), isTrue);
+      });
+
+      test('leaves an empty author out', () async {
+        final pack = await repository.createPack(name: 'cats', author: 'me');
+
+        await repository.renamePack(pack.id, name: 'cats', author: '');
+        expect((await repository.getPack(pack.id))!.author, isNull);
+
+        await repository.renamePack(pack.id, name: 'cats');
+        expect((await repository.getPack(pack.id))!.author, isNull);
+      });
+
+      test('refuses a pack that does not exist', () async {
+        await expectLater(
+          repository.renamePack('nope', name: 'cats'),
+          throwsStateError,
+        );
+      });
+    });
+
+    group('deleting a pack', () {
+      test('removes it with its files, and no other pack', () async {
+        final cats = await repository.createPack(name: 'cats');
+        final dogs = await repository.createPack(name: 'dogs');
+        await repository.addMemes(cats.id, [
+          IncomingFile(name: 'a.png', readAsBytes: () async => png()),
+        ]);
+
+        await repository.deletePack(cats.id);
+
+        expect(Directory(p.join(memes.path, cats.id)).existsSync(), isFalse);
+        final packs = await repository.getAllMemesPackage();
+        expect(packs.map((pack) => pack.id), [dogs.id]);
+      });
+
+      test('lets a pack that is gone be', () async {
+        await repository.deletePack('nope');
+
+        expect(await repository.getAllMemesPackage(), isEmpty);
+      });
+    });
+
+    group('deleting a meme', () {
+      late MemePack pack;
+
+      setUp(() async {
+        final created = await repository.createPack(name: 'cats');
+        await repository.addMemes(created.id, [
+          IncomingFile(name: 'a.png', readAsBytes: () async => png()),
+          IncomingFile(name: 'b.png', readAsBytes: () async => png(width: 2)),
+        ]);
+        pack = (await repository.getPack(created.id))!;
+      });
+
+      bool hasFile(String name) =>
+          File(p.join(memes.path, pack.id, name)).existsSync();
+
+      test('removes it and its file, and keeps the others', () async {
+        await repository.deleteMeme(pack.id, pack.memes.first.id);
+
+        expect((await repository.getPack(pack.id))!.memes, [pack.memes.last]);
+        expect(hasFile('a.png'), isFalse);
+        expect(hasFile('b.png'), isTrue);
+      });
+
+      test('keeps a file another meme still shows', () async {
+        final twin = pack.memes.first.copyWith(id: 'twin');
+        await repository.savePack(pack.copyWith(memes: [...pack.memes, twin]));
+
+        await repository.deleteMeme(pack.id, 'twin');
+
+        expect((await repository.getPack(pack.id))!.memes, pack.memes);
+        expect(hasFile('a.png'), isTrue);
+      });
+
+      test('removes a meme whose file is already gone', () async {
+        File(p.join(memes.path, pack.id, 'a.png')).deleteSync();
+
+        await repository.deleteMeme(pack.id, pack.memes.first.id);
+
+        expect((await repository.getPack(pack.id))!.memes, [pack.memes.last]);
+      });
+
+      test('removes a meme that has no file', () async {
+        final shrug = Meme(
+          id: 'shrug',
+          content: const MemeContent.text(text: 'shrug'),
+          addedAt: clock,
+        );
+        await repository.savePack(pack.copyWith(memes: [...pack.memes, shrug]));
+
+        await repository.deleteMeme(pack.id, 'shrug');
+
+        expect((await repository.getPack(pack.id))!.memes, pack.memes);
+      });
+
+      test('no longer uses it as the cover of the pack', () async {
+        final first = pack.memes.first.id;
+        final last = pack.memes.last.id;
+        await repository.savePack(pack.copyWith(coverMemeId: last));
+
+        await repository.deleteMeme(pack.id, first);
+        expect((await repository.getPack(pack.id))!.coverMemeId, last);
+
+        await repository.deleteMeme(pack.id, last);
+        expect((await repository.getPack(pack.id))!.coverMemeId, isNull);
+      });
+
+      test('lets a meme or a pack that is gone be', () async {
+        await repository.deleteMeme(pack.id, 'nope');
+        await repository.deleteMeme('nope', 'nope');
+
+        expect(await repository.getPack(pack.id), pack);
+      });
+    });
+
     test('savePack stores memes that have no file', () async {
       final pack = MemePack(
         id: 'kaomoji',

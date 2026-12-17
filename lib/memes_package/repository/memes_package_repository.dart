@@ -153,6 +153,55 @@ class MemesPackageRepository {
     );
   }
 
+  /// Gives the pack identified by [packId] another name and author. Its
+  /// directory is named after its id, and stays where it is.
+  Future<void> renamePack(
+    String packId, {
+    required String name,
+    String? author,
+  }) async {
+    final pack = await getPack(packId);
+    if (pack == null) throw StateError('No pack with id $packId');
+    await savePack(
+      pack.copyWith(
+        name: name,
+        author: author == null || author.isEmpty ? null : author,
+      ),
+    );
+  }
+
+  /// Removes the pack identified by [packId], and every file in it.
+  Future<void> deletePack(String packId) async {
+    final directory = _workDirectoryService.getPackDirectory(packId);
+    if (directory.existsSync()) await directory.delete(recursive: true);
+  }
+
+  /// Removes the meme identified by [memeId] from its pack, and its file
+  /// unless another meme of the pack shows the same file.
+  Future<void> deleteMeme(String packId, String memeId) async {
+    final pack = await getPack(packId);
+    if (pack == null) return;
+    final kept = [
+      for (final meme in pack.memes)
+        if (meme.id != memeId) meme,
+    ];
+    final removed = pack.memes.where((meme) => meme.id == memeId).firstOrNull;
+    if (removed == null) return;
+
+    await savePack(
+      pack.copyWith(
+        memes: kept,
+        coverMemeId: pack.coverMemeId == memeId ? null : pack.coverMemeId,
+      ),
+    );
+    final path = removed.content.asset?.relativePath;
+    final shared = kept.any((meme) => meme.content.asset?.relativePath == path);
+    if (path != null && !shared) {
+      final file = _workDirectoryService.getPackFile(packId, path);
+      if (file.existsSync()) await file.delete();
+    }
+  }
+
   /// Picks a file name for [name] that is safe on every file system and not
   /// taken in [directory].
   String _freeFileName(Directory directory, String name) {

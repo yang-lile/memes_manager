@@ -11,6 +11,7 @@ import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
+import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/share/service/meme_share_service.dart';
 import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
 import 'package:path/path.dart' as p;
@@ -166,6 +167,45 @@ void main() {
       expect(summary, isNull);
       expect(picker.askedGallery, isFalse);
       expect(picker.cleared, 0);
+    });
+  });
+
+  group('changing packs', () {
+    Future<List<MemePack>> packs() =>
+        container.read(getMemesPackagesRiverpodProvider.future);
+
+    test('renames a pack, which shows in the list', () async {
+      final pack = await actions.createPack(name: 'cats', author: 'me');
+      await packs();
+
+      await actions.renamePack(pack.id, name: 'kittens', author: 'you');
+
+      final renamed = (await packs()).single;
+      expect(renamed.name, 'kittens');
+      expect(renamed.author, 'you');
+    });
+
+    test('deletes a pack, which leaves the list', () async {
+      final cats = await actions.createPack(name: 'cats');
+      final dogs = await actions.createPack(name: 'dogs');
+      await packs();
+
+      await actions.deletePack(cats.id);
+
+      expect((await packs()).map((pack) => pack.id), [dogs.id]);
+    });
+
+    test('deletes a meme, which leaves its pack', () async {
+      final pack = await actions.createPack(name: 'cats');
+      await actions.addMemes(pack.id, [
+        _incoming('a.png', png()),
+        _incoming('b.png', png(width: 2)),
+      ]);
+      final [first, second] = (await packs()).single.memes;
+
+      await actions.deleteMeme(pack.id, first.id);
+
+      expect((await packs()).single.memes, [second]);
     });
   });
 

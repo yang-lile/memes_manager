@@ -33,7 +33,15 @@ class HomePage extends ConsumerWidget {
   }
 }
 
-enum _MenuAction { createPack, addFromFiles, exportPack, exportAll, restore }
+enum _MenuAction {
+  createPack,
+  addFromFiles,
+  renamePack,
+  deletePack,
+  exportPack,
+  exportAll,
+  restore,
+}
 
 class HomeView extends HookConsumerWidget {
   const new({required this.memesPackages, super.key});
@@ -121,6 +129,36 @@ class HomeView extends HookConsumerWidget {
       return summary == null ? null : describe(summary);
     }
 
+    Future<String?> renamePack(MemePack pack) async {
+      final input = await showCreatePackDialog(context, rename: pack);
+      if (input == null) return null;
+      await actions.renamePack(pack.id, name: input.name, author: input.author);
+      return null;
+    }
+
+    Future<String?> deletePack(MemePack pack) async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l10n.removeMemesPackageTitle(pack.name)),
+          content: Text(l10n.removeMemesPackageContent(pack.memes.length)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l10n.removeMemesPackageNo),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.removeMemesPackageYes),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return null;
+      await actions.deletePack(pack.id);
+      return l10n.packDeleted(pack.name);
+    }
+
     Future<String?> export(List<MemePack> packs) async =>
         await actions.exportPacks(packs) ? l10n.exportDone : null;
 
@@ -175,6 +213,8 @@ class HomeView extends HookConsumerWidget {
                 return null;
               },
               _MenuAction.addFromFiles => () => pickAndAdd(fromGallery: false),
+              _MenuAction.renamePack => () => renamePack(currentPack!),
+              _MenuAction.deletePack => () => deletePack(currentPack!),
               _MenuAction.exportPack => () => export([currentPack!]),
               _MenuAction.exportAll => () => export(memesPackages),
               _MenuAction.restore => restore,
@@ -188,6 +228,14 @@ class HomeView extends HookConsumerWidget {
                 PopupMenuItem(
                   value: _MenuAction.addFromFiles,
                   child: Text(l10n.menuAddFromFiles),
+                ),
+                PopupMenuItem(
+                  value: _MenuAction.renamePack,
+                  child: Text(l10n.menuRenamePack),
+                ),
+                PopupMenuItem(
+                  value: _MenuAction.deletePack,
+                  child: Text(l10n.menuDeletePack),
                 ),
                 PopupMenuItem(
                   value: _MenuAction.exportPack,
