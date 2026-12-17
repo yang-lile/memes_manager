@@ -9,6 +9,9 @@ import 'package:memes_manager/intake/service/file_picker_service.dart';
 import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
 import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
+import 'package:memes_manager/memes_package/model/meme.dart';
+import 'package:memes_manager/memes_package/model/meme_content.dart';
+import 'package:memes_manager/share/service/meme_share_service.dart';
 import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
 import 'package:path/path.dart' as p;
 
@@ -63,9 +66,23 @@ class _FakePicker extends FilePickerService {
   }
 }
 
+class _FakeShare extends MemeShareService {
+  bool shares = true;
+  Meme? shared;
+  File? sharedFile;
+
+  @override
+  Future<bool> share(Meme meme, File? file) async {
+    shared = meme;
+    sharedFile = file;
+    return shares;
+  }
+}
+
 void main() {
   late Directory temp;
   late _FakePicker picker;
+  late _FakeShare share;
   late ProviderContainer container;
   late PackActions actions;
 
@@ -76,6 +93,7 @@ void main() {
           Directory(p.join(temp.path, name)),
         ),
         filePickerServiceProvider.overrideWithValue(picker),
+        memeShareServiceProvider.overrideWithValue(share),
       ],
     );
     addTearDown(container.dispose);
@@ -88,6 +106,7 @@ void main() {
     picker = _FakePicker(
       Directory(p.join(temp.path, 'downloads'))..createSync(),
     );
+    share = _FakeShare();
     container = appIn('app');
     actions = container.read(packActionsProvider);
   });
@@ -147,6 +166,59 @@ void main() {
       expect(summary, isNull);
       expect(picker.askedGallery, isFalse);
       expect(picker.cleared, 0);
+    });
+  });
+
+  group('sharing a meme', () {
+    Future<(String, Meme)> packWithMeme() async {
+      final pack = await actions.createPack(name: 'cats');
+      await actions.addMemes(pack.id, [_incoming('a.png', png())]);
+      final packs = await container.read(
+        getMemesPackagesRiverpodProvider.future,
+      );
+      return (pack.id, packs.single.memes.single);
+    }
+
+    test('offers its file and counts the use', () async {
+      final (packId, meme) = await packWithMeme();
+
+      await actions.shareMeme(packId, meme);
+
+      expect(share.shared, meme);
+      expect(
+        share.sharedFile!.path,
+        p.join(temp.path, 'app', 'memes', packId, 'a.png'),
+      );
+      final packs = await container.read(
+        getMemesPackagesRiverpodProvider.future,
+      );
+      expect(packs.single.memes.single.useCount, 1);
+    });
+
+    test('does not count a share the user backed out of', () async {
+      final (packId, meme) = await packWithMeme();
+      share.shares = false;
+
+      await actions.shareMeme(packId, meme);
+
+      final packs = await container.read(
+        getMemesPackagesRiverpodProvider.future,
+      );
+      expect(packs.single.memes.single.useCount, 0);
+    });
+
+    test('offers a text meme without a file', () async {
+      final pack = await actions.createPack(name: 'cats');
+      final meme = Meme(
+        id: 'shrug',
+        content: const MemeContent.text(text: 'shrug'),
+        addedAt: DateTime.utc(2026),
+      );
+
+      await actions.shareMeme(pack.id, meme);
+
+      expect(share.shared, meme);
+      expect(share.sharedFile, isNull);
     });
   });
 

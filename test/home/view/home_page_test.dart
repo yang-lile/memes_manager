@@ -11,7 +11,9 @@ void main() {
     testWidgets('with 0 data', (tester) async {
       final list = [imagePack('packageName', 0)];
       await tester.pumpApp(
-        const HomePage(),
+        // Built at run time so that coverage sees the constructor.
+        // ignore: prefer_const_constructors
+        HomePage(),
         overrides: [
           getMemesPackagesRiverpodProvider.overrideWith((ref) => list),
         ],

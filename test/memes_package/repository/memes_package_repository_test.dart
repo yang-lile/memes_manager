@@ -349,6 +349,31 @@ void main() {
       });
     });
 
+    group('recording a use', () {
+      test('counts it and notes when, for that meme only', () async {
+        final pack = await repository.createPack(name: 'p');
+        await repository.addMemes(pack.id, [
+          IncomingFile(name: 'a.png', readAsBytes: () async => png()),
+          IncomingFile(name: 'b.png', readAsBytes: () async => png(width: 2)),
+        ]);
+        final [first, second] = (await repository.getPack(pack.id))!.memes;
+
+        await repository.recordUse(pack.id, second.id);
+        await repository.recordUse(pack.id, second.id);
+
+        final memes = (await repository.getPack(pack.id))!.memes;
+        expect(memes.first, first);
+        expect(memes.last.useCount, 2);
+        expect(memes.last.lastUsedAt, clock);
+      });
+
+      test('lets a pack that is gone be', () async {
+        await repository.recordUse('nope', 'meme');
+
+        expect(await repository.getPack('nope'), isNull);
+      });
+    });
+
     test('savePack stores memes that have no file', () async {
       final pack = MemePack(
         id: 'kaomoji',

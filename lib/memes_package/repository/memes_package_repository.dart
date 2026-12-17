@@ -136,6 +136,23 @@ class MemesPackageRepository {
     );
   }
 
+  /// Notes that the meme identified by [memeId] was just used.
+  Future<void> recordUse(String packId, String memeId) async {
+    final pack = await getPack(packId);
+    if (pack == null) return;
+    await savePack(
+      pack.copyWith(
+        memes: [
+          for (final meme in pack.memes)
+            if (meme.id == memeId)
+              meme.copyWith(useCount: meme.useCount + 1, lastUsedAt: _now())
+            else
+              meme,
+        ],
+      ),
+    );
+  }
+
   /// Picks a file name for [name] that is safe on every file system and not
   /// taken in [directory].
   String _freeFileName(Directory directory, String name) {

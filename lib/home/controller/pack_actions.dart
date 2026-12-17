@@ -5,8 +5,12 @@ import 'package:memes_manager/intake/service/file_picker_service.dart';
 import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
 import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
+import 'package:memes_manager/memes_package/model/meme.dart';
+import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/repository/memes_package_repository.dart';
+import 'package:memes_manager/share/service/meme_share_service.dart';
+import 'package:memes_manager/work_directory/service/work_directory_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -38,6 +42,21 @@ class PackActions {
     final summary = await _repository.addMemes(packId, files);
     _ref.invalidate(getMemesPackagesRiverpodProvider);
     return summary;
+  }
+
+  /// Offers [meme] to other apps, and counts it as used unless the user
+  /// backed out.
+  Future<void> shareMeme(String packId, Meme meme) async {
+    final asset = meme.content.asset;
+    final file = asset == null
+        ? null
+        : _ref
+              .read(workDirectoryServiceProvider)
+              .getPackFile(packId, asset.relativePath);
+    if (await _ref.read(memeShareServiceProvider).share(meme, file)) {
+      await _repository.recordUse(packId, meme.id);
+      _ref.invalidate(getMemesPackagesRiverpodProvider);
+    }
   }
 
   /// Lets the user pick memes and adds them to the pack identified by

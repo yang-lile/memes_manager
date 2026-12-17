@@ -11,6 +11,7 @@ import 'package:memes_manager/intake/service/share_intake_service.dart';
 import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
 import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
+import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 
 import '../../helpers/helpers.dart';
@@ -54,6 +55,10 @@ class _FakeActions implements PackActions {
     calls.add('pick ${fromGallery ? 'gallery' : 'files'} into $packId');
     return importSummary;
   }
+
+  @override
+  Future<void> shareMeme(String packId, Meme meme) async =>
+      calls.add('share ${meme.id} of $packId');
 
   @override
   Future<bool> exportPacks(List<MemePack> packs) async {
@@ -201,6 +206,17 @@ void main() {
 
       expect(actions.calls, ['pick gallery into id-dogs']);
       expect(find.text('已添加 2 个，重复 1 个，不支持 0 个'), findsOneWidget);
+    });
+
+    testWidgets('a tap on a meme shares it', (tester) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+
+      await tester.tap(find.byType(Image).last);
+      await settle(tester);
+
+      expect(actions.calls, ['share dogs-2.png of id-dogs']);
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('the menu adds from the file browser', (tester) async {

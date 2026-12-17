@@ -1,5 +1,7 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:memes_manager/home/controller/pack_actions.dart';
+import 'package:memes_manager/l10n/l10n.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
@@ -27,7 +29,7 @@ class MemesGridView extends StatelessWidget {
   }
 }
 
-/// Renders one meme according to what it is made of.
+/// Renders one meme according to what it is made of. A tap shares it.
 class MemeTile extends ConsumerWidget {
   const new({required this.packId, required this.meme, super.key});
 
@@ -37,16 +39,33 @@ class MemeTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final workDirectory = ref.watch(workDirectoryServiceProvider);
-    return switch (meme.content) {
-      ImageContent(:final asset) => Image.file(
-        workDirectory.getPackFile(packId, asset.relativePath),
-      ),
-      TextContent(:final text) => FittedBox(child: Text(text)),
-      // Playback is not implemented yet, so these show what they are
-      // instead of a broken image.
-      VideoContent() => const _Placeholder(Icons.movie_outlined),
-      VectorContent() => const _Placeholder(Icons.animation_outlined),
-    };
+    final l10n = context.l10n;
+
+    Future<void> share() async {
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await ref.read(packActionsProvider).shareMeme(packId, meme);
+      } on Object catch (error) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.actionFailed(error.toString()))),
+        );
+      }
+    }
+
+    return InkWell(
+      onTap: share,
+      borderRadius: BorderRadius.circular(8),
+      child: switch (meme.content) {
+        ImageContent(:final asset) => Image.file(
+          workDirectory.getPackFile(packId, asset.relativePath),
+        ),
+        TextContent(:final text) => FittedBox(child: Text(text)),
+        // Playback is not implemented yet, so these show what they are
+        // instead of a broken image.
+        VideoContent() => const _Placeholder(Icons.movie_outlined),
+        VectorContent() => const _Placeholder(Icons.animation_outlined),
+      },
+    );
   }
 }
 
