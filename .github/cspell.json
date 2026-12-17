@@ -1,7 +1,10 @@
 {
   "version": "0.2",
   "$schema": "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/cspell.schema.json",
-  "dictionaries": ["vgv_allowed", "vgv_forbidden"],
+  "dictionaries": [
+    "vgv_allowed",
+    "vgv_forbidden"
+  ],
   "dictionaryDefinitions": [
     {
       "name": "vgv_allowed",
@@ -18,9 +21,18 @@
   "words": [
     "Contador",
     "fvmrc",
+    "genkeypair",
+    "jks",
+    "keyalg",
+    "keysize",
+    "keystore",
+    "keytool",
     "localizable",
     "mostrado",
+    "PKCS",
     "página",
-    "Texto"
+    "storetype",
+    "Texto",
+    "validity"
   ]
 }

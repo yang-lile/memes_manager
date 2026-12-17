@@ -43,6 +43,38 @@ _\*Memes Manager works on iOS, Android, Web, and Windows._
 
 ---
 
+## Signing Android Releases 🔏
+
+Android only installs an update over an app signed with the same key, so
+release builds meant to be kept on a phone need a key of your own. The key
+never enters the repository. Without one, release builds are signed with the
+debug key of the machine they are built on.
+
+1. Create a keystore somewhere outside the repository:
+
+   ```sh
+   keytool -genkeypair -keystore memes-manager-release.jks -storetype PKCS12 \
+     -alias memes-manager -keyalg RSA -keysize 4096 -validity 10950
+   ```
+
+2. Describe it in a `key.properties` file next to it:
+
+   ```properties
+   storeFile=memes-manager-release.jks
+   keyAlias=memes-manager
+   storePassword=...
+   keyPassword=...
+   ```
+
+3. Point the build at that file, in `~/.gradle/gradle.properties`:
+
+   ```properties
+   memesManager.keyProperties=/absolute/path/to/key.properties
+   ```
+
+Keep a copy of both files elsewhere: a lost key cannot be replaced, and the
+app then has to be uninstalled before a build signed with a new key installs.
+
 ## Running Tests 🧪
 
 To run all unit and widget tests use the following command:

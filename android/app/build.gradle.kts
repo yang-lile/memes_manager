@@ -6,11 +6,17 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release signing is described by a `key.properties` file that never enters
+// the repository: `android/key.properties` of this checkout, or else the file
+// named by the `memesManager.keyProperties` Gradle property. Setting that one
+// in `~/.gradle/gradle.properties` makes every checkout sign with the same key.
+val keystorePropertiesFile =
+    sequenceOf(
+        rootProject.file("key.properties"),
+        providers.gradleProperty("memesManager.keyProperties").orNull?.let(::File),
+    ).filterNotNull().firstOrNull { it.exists() }
 val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
-}
+keystorePropertiesFile?.inputStream()?.use { keystoreProperties.load(it) }
 
 android {
     namespace = "top.lilua.memes_manager"
@@ -32,9 +38,9 @@ android {
     }
 
     signingConfigs {
-        // Release signing comes from the CI environment, or from a local
-        // `android/key.properties`. Without either, release builds fall back
-        // to the debug keys so `flutter run --release` keeps working.
+        // Release signing comes from the CI environment, or from a
+        // `key.properties` file. Without either, release builds fall back to
+        // the debug keys so `flutter run --release` keeps working.
         if (System.getenv("ANDROID_KEYSTORE_PATH") != null) {
             create("release") {
                 storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
@@ -44,7 +50,11 @@ android {
             }
         } else if (keystoreProperties.getProperty("storeFile") != null) {
             create("release") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                // Relative to the properties file, so both can be moved together.
+                storeFile =
+                    keystorePropertiesFile!!.parentFile.resolve(
+                        keystoreProperties.getProperty("storeFile"),
+                    )
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
                 storePassword = keystoreProperties.getProperty("storePassword")
