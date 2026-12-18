@@ -82,6 +82,19 @@ void main() {
     expect(platform.shared!.files, isNull);
   });
 
+  test('shares a pack file as what it is', () async {
+    final packFile = File('/scratch/cats.mmpack');
+
+    expect(await service.sharePackFile(packFile), isTrue);
+
+    final shared = platform.shared!.files!.single;
+    expect(shared.path, packFile.path);
+    expect(shared.mimeType, 'application/vnd.memes-manager.pack+zip');
+
+    platform.status = ShareResultStatus.dismissed;
+    expect(await service.sharePackFile(packFile), isFalse);
+  });
+
   test('tells when the user backed out', () async {
     platform.status = ShareResultStatus.dismissed;
     final image = meme(MemeContent.image(asset: sampleAsset('a.png')));

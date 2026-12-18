@@ -163,15 +163,16 @@ void main() {
   });
 
   group('picking a backup', () {
-    test('copies the zip that was picked to where it can be read', () async {
+    test('copies the file that was picked to where it can be read', () async {
       picker.picked = [
-        _PickedFile('memes.zip', [1, 2, 3, 4]),
+        _PickedFile('memes.mmpack', [1, 2, 3, 4]),
       ];
 
       final backup = await service.pickBackup(temp);
 
-      expect(picker.askedType, FileType.custom);
-      expect(picker.askedExtensions, ['zip']);
+      // The system knows no type for pack files, so none is asked for.
+      expect(picker.askedType, FileType.any);
+      expect(picker.askedExtensions, isNull);
       expect(p.dirname(backup!.path), temp.path);
       expect(backup.readAsBytesSync(), [1, 2, 3, 4]);
     });
@@ -189,19 +190,23 @@ void main() {
         ..writeAsBytesSync(List.generate(100000, (i) => i % 256));
     });
 
-    test('writes it where the user chose, as a zip', () async {
+    test('writes it where the user chose, under the name given', () async {
       final target = picker.saveTarget = File(p.join(temp.path, 'saved.zip'));
 
-      final saved = await service.saveBackup(backup, fileName: 'cats.zip');
+      final saved = await service.saveBackup(backup, fileName: 'cats.mmpack');
 
       expect(saved, isTrue);
-      expect(picker.savedName, 'cats.zip');
-      expect(picker.savedMimeType, 'application/zip');
+      expect(picker.savedName, 'cats.mmpack');
+      // As plain bytes, or the system would add an extension of its own.
+      expect(picker.savedMimeType, 'application/octet-stream');
       expect(target.readAsBytesSync(), backup.readAsBytesSync());
     });
 
     test('reports when the user backs out', () async {
-      expect(await service.saveBackup(backup, fileName: 'cats.zip'), isFalse);
+      expect(
+        await service.saveBackup(backup, fileName: 'cats.mmpack'),
+        isFalse,
+      );
     });
   });
 }

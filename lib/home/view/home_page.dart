@@ -9,8 +9,15 @@ import 'package:memes_manager/home/controller/pack_actions.dart';
 import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
 import 'package:memes_manager/home/view/create_pack_dialog.dart';
 import 'package:memes_manager/home/view/memes_grid_view.dart';
+import 'package:memes_manager/home/widgets/action_menu.dart';
+import 'package:memes_manager/home/widgets/choose_pack_sheet.dart';
+import 'package:memes_manager/home/widgets/confirm_delete_dialog.dart';
+import 'package:memes_manager/home/widgets/empty_state.dart';
+import 'package:memes_manager/home/widgets/pack_header.dart';
 import 'package:memes_manager/intake/service/share_intake_service.dart';
 import 'package:memes_manager/l10n/l10n.dart';
+import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
+import 'package:memes_manager/memes_package/backup/pack_file.dart';
 import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
@@ -25,22 +32,20 @@ class HomePage extends ConsumerWidget {
     return switch (asyncValue) {
       // Packs stay on screen while they are loaded again after a change.
       AsyncValue(:final value?) => HomeView(memesPackages: value),
-      AsyncError(:final error) => Scaffold(body: Text(error.toString())),
-      _ => const Scaffold(
-        body: Center(child: CircularProgressIndicator.adaptive()),
+      AsyncError(:final error) => Scaffold(
+        body: EmptyState(
+          icon: Icons.error_outline,
+          title: context.l10n.getMemesError,
+          message: error.toString(),
+        ),
+      ),
+      _ => Scaffold(
+        body: Center(
+          child: LoadingIndicator(semanticsLabel: context.l10n.loading),
+        ),
       ),
     };
   }
-}
-
-enum _MenuAction {
-  createPack,
-  addFromFiles,
-  renamePack,
-  deletePack,
-  exportPack,
-  exportAll,
-  restore,
 }
 
 class HomeView extends HookConsumerWidget {
@@ -50,6 +55,7 @@ class HomeView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final colorScheme = Theme.of(context).colorScheme;
     final actions = ref.watch(packActionsProvider);
     final busy = useState(false);
 
@@ -110,6 +116,13 @@ class HomeView extends HookConsumerWidget {
       summary.unsupported,
     );
 
+    String describeRestore(RestoreSummary summary) => l10n.restoreSummary(
+      summary.packs,
+      summary.added,
+      summary.alreadyPresent,
+      summary.failed,
+    );
+
     Future<MemePack?> createPack() async {
       final input = await showCreatePackDialog(context);
       if (input == null) return null;
@@ -121,9 +134,12 @@ class HomeView extends HookConsumerWidget {
       return pack;
     }
 
-    Future<String?> pickAndAdd({required bool fromGallery}) async {
+    Future<String?> pickAndAdd(
+      MemePack pack, {
+      required bool fromGallery,
+    }) async {
       final summary = await actions.pickAndAddMemes(
-        currentPack!.id,
+        pack.id,
         fromGallery: fromGallery,
       );
       return summary == null ? null : describe(summary);
@@ -137,26 +153,19 @@ class HomeView extends HookConsumerWidget {
     }
 
     Future<String?> deletePack(MemePack pack) async {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(l10n.removeMemesPackageTitle(pack.name)),
-          content: Text(l10n.removeMemesPackageContent(pack.memes.length)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l10n.removeMemesPackageNo),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(l10n.removeMemesPackageYes),
-            ),
-          ],
-        ),
+      final confirmed = await showConfirmDeleteDialog(
+        context,
+        title: l10n.removeMemesPackageTitle(pack.name),
+        content: l10n.removeMemesPackageContent(pack.memes.length),
       );
-      if (confirmed != true) return null;
+      if (!confirmed) return null;
       await actions.deletePack(pack.id);
       return l10n.packDeleted(pack.name);
+    }
+
+    Future<String?> sharePack(MemePack pack) async {
+      await actions.sharePack(pack);
+      return null;
     }
 
     Future<String?> export(List<MemePack> packs) async =>
@@ -164,35 +173,37 @@ class HomeView extends HookConsumerWidget {
 
     Future<String?> restore() async {
       final summary = await actions.restoreBackup();
-      if (summary == null) return null;
-      return l10n.restoreSummary(
-        summary.packs,
-        summary.added,
-        summary.alreadyPresent,
-        summary.failed,
-      );
+      return summary == null ? null : describeRestore(summary);
     }
 
-    /// Files shared by another app go to a pack the user chooses.
+    /// Asks which pack new memes go to. Without any pack, one is made.
+    Future<MemePack?> choosePack() async {
+      if (memesPackages.isEmpty) return await createPack();
+      return switch (await showChoosePackSheet(context, memesPackages)) {
+        ExistingPack(:final pack) => pack,
+        BrandNewPack() => await createPack(),
+        null => null,
+      };
+    }
+
+    /// What another app hands over: pack files are brought in as they are,
+    /// and pictures go to a pack the user chooses.
     Future<String?> receive(List<IncomingFile> files) async {
-      final pack = memesPackages.isEmpty
-          ? await createPack()
-          : await showDialog<MemePack>(
-              context: context,
-              builder: (context) => SimpleDialog(
-                title: Text(l10n.choosePackTitle),
-                children: [
-                  for (final pack in memesPackages)
-                    SimpleDialogOption(
-                      onPressed: () => Navigator.of(context).pop(pack),
-                      child: Text(pack.name),
-                    ),
-                ],
-              ),
-            );
-      if (pack == null) return null;
-      select(pack);
-      return describe(await actions.addMemes(pack.id, files));
+      final packFiles = files.where((file) => PackFile.hasName(file.name));
+      final memes = files.where((file) => !PackFile.hasName(file.name));
+      final messages = <String>[];
+
+      if (packFiles.isNotEmpty) {
+        messages.add(describeRestore(await actions.importPackFiles(packFiles)));
+      }
+      if (memes.isNotEmpty) {
+        final pack = await choosePack();
+        if (pack != null) {
+          select(pack);
+          messages.add(describe(await actions.addMemes(pack.id, memes)));
+        }
+      }
+      return messages.isEmpty ? null : messages.join('\n');
     }
 
     ref.listen(sharedFilesProvider, (_, next) {
@@ -201,98 +212,133 @@ class HomeView extends HookConsumerWidget {
       }
     });
 
+    final idle = !busy.value;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.appTitle),
         actions: [
-          PopupMenuButton<_MenuAction>(
-            enabled: !busy.value,
-            onSelected: (action) => run(switch (action) {
-              _MenuAction.createPack => () async {
-                await createPack();
-                return null;
-              },
-              _MenuAction.addFromFiles => () => pickAndAdd(fromGallery: false),
-              _MenuAction.renamePack => () => renamePack(currentPack!),
-              _MenuAction.deletePack => () => deletePack(currentPack!),
-              _MenuAction.exportPack => () => export([currentPack!]),
-              _MenuAction.exportAll => () => export(memesPackages),
-              _MenuAction.restore => restore,
-            }),
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: _MenuAction.createPack,
-                child: Text(l10n.addMemesPackageTitle),
+          ActionMenuButton(
+            tooltip: l10n.libraryMenu,
+            icon: Icons.more_vert,
+            enabled: idle,
+            actions: [
+              MenuAction(
+                icon: Icons.file_open_outlined,
+                label: l10n.menuRestore,
+                onSelected: () => run(restore),
               ),
-              if (memesPackages.isNotEmpty) ...[
-                PopupMenuItem(
-                  value: _MenuAction.addFromFiles,
-                  child: Text(l10n.menuAddFromFiles),
-                ),
-                PopupMenuItem(
-                  value: _MenuAction.renamePack,
-                  child: Text(l10n.menuRenamePack),
-                ),
-                PopupMenuItem(
-                  value: _MenuAction.deletePack,
-                  child: Text(l10n.menuDeletePack),
-                ),
-                PopupMenuItem(
-                  value: _MenuAction.exportPack,
-                  child: Text(l10n.menuExportPack),
-                ),
-                PopupMenuItem(
-                  value: _MenuAction.exportAll,
-                  child: Text(l10n.menuExportAll),
-                ),
-              ],
-              PopupMenuItem(
-                value: _MenuAction.restore,
-                child: Text(l10n.menuRestore),
+              MenuAction(
+                icon: Icons.save_alt,
+                label: l10n.menuExportAll,
+                onSelected: memesPackages.isEmpty
+                    ? null
+                    : () => run(() => export(memesPackages)),
               ),
             ],
           ),
+          const SizedBox(width: 4),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size(double.infinity, kTextTabBarHeight),
-          child: TabBar(
-            controller: tabController,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [...memesPackages.map((e) => Tab(text: e.name))],
-          ),
-        ),
-      ),
-      body: Column(
-        children: [
-          if (busy.value) const LinearProgressIndicator(),
-          Expanded(
-            child: memesPackages.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        l10n.emptyPacksHint,
-                        textAlign: TextAlign.center,
-                      ),
+        bottom: memesPackages.isEmpty
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(kTextTabBarHeight),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: colorScheme.outlineVariant),
                     ),
-                  )
-                : TabBarView(
-                    controller: tabController,
+                  ),
+                  child: Row(
                     children: [
-                      for (final element in memesPackages)
-                        MemesGridView(pack: element),
+                      Expanded(
+                        child: TabBar(
+                          controller: tabController,
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          tabs: [
+                            for (final pack in memesPackages)
+                              Tab(text: pack.name),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.addMemesPackageTitle,
+                        onPressed: idle
+                            ? () => run(() async {
+                                await createPack();
+                                return null;
+                              })
+                            : null,
+                        icon: const Icon(Icons.add),
+                      ),
+                      const SizedBox(width: 4),
                     ],
                   ),
-          ),
+                ),
+              ),
+      ),
+      body: Stack(
+        children: [
+          if (memesPackages.isEmpty)
+            EmptyState(
+              icon: Icons.emoji_emotions_outlined,
+              title: l10n.emptyPacksTitle,
+              message: l10n.emptyPacksHint,
+              actions: [
+                FilledButton.icon(
+                  onPressed: idle
+                      ? () => run(() async {
+                          await createPack();
+                          return null;
+                        })
+                      : null,
+                  icon: const Icon(Icons.add),
+                  label: Text(l10n.addMemesPackageTitle),
+                ),
+                OutlinedButton.icon(
+                  onPressed: idle ? () => run(restore) : null,
+                  icon: const Icon(Icons.file_open_outlined),
+                  label: Text(l10n.menuRestore),
+                ),
+              ],
+            )
+          else
+            TabBarView(
+              controller: tabController,
+              children: [
+                for (final pack in memesPackages)
+                  MemesGridView(
+                    pack: pack,
+                    header: PackHeader(
+                      pack: pack,
+                      enabled: idle,
+                      onShare: () => run(() => sharePack(pack)),
+                      onAddFromFiles: () =>
+                          run(() => pickAndAdd(pack, fromGallery: false)),
+                      onRename: () => run(() => renamePack(pack)),
+                      onSave: () => run(() => export([pack])),
+                      onDelete: () => run(() => deletePack(pack)),
+                    ),
+                  ),
+              ],
+            ),
+          // Over the content, so that nothing jumps when work starts.
+          if (busy.value)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(),
+            ),
         ],
       ),
-      floatingActionButton: memesPackages.isEmpty
+      floatingActionButton: currentPack == null
           ? null
           : FloatingActionButton.extended(
-              onPressed: busy.value
-                  ? null
-                  : () => run(() => pickAndAdd(fromGallery: true)),
+              onPressed: idle
+                  ? () => run(() => pickAndAdd(currentPack, fromGallery: true))
+                  : null,
               icon: const Icon(Icons.add_photo_alternate_outlined),
               label: Text(l10n.fabAddMemes),
             ),

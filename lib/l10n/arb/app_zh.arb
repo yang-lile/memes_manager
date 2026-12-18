@@ -4,7 +4,7 @@
     "@appBarTitle": {
         "description": "应用主页的状态栏标题"
     },
-    "fabAddMemes": "添加Memes",
+    "fabAddMemes": "添加表情",
     "@fabAddMemes": {
         "description": "添加表情包的FAB按钮"
     },
@@ -77,19 +77,15 @@
     "@menuAddFromFiles": {
         "description": "菜单项：用文件浏览器选择要添加的表情"
     },
-    "menuExportPack": "导出当前表情包组",
-    "@menuExportPack": {
-        "description": "菜单项：把当前表情包组保存为备份文件"
-    },
-    "menuExportAll": "导出全部",
+    "menuExportAll": "全部保存到文件",
     "@menuExportAll": {
-        "description": "菜单项：把所有表情包组保存为一个备份文件"
+        "description": "菜单项：把所有表情包组保存为一个表情包文件"
     },
-    "menuRestore": "从备份恢复",
+    "menuRestore": "从文件导入",
     "@menuRestore": {
-        "description": "菜单项：从备份文件恢复表情包组"
+        "description": "菜单项：导入表情包文件"
     },
-    "emptyPacksHint": "还没有表情包组。新增一个，或者从备份恢复。",
+    "emptyPacksHint": "新建一个表情包组，或者导入朋友发来的表情包文件。",
     "@emptyPacksHint": {
         "description": "没有任何表情包组时的提示"
     },
@@ -108,13 +104,13 @@
             }
         }
     },
-    "exportDone": "备份已保存",
+    "exportDone": "已保存",
     "@exportDone": {
-        "description": "备份文件保存成功的提示"
+        "description": "表情包文件保存成功的提示"
     },
-    "restoreSummary": "恢复了 {packs} 个表情包组：新增 {added} 个，已存在 {alreadyPresent} 个，损坏或缺失 {failed} 个",
+    "restoreSummary": "导入了 {packs} 个表情包组：新增 {added} 个，已存在 {alreadyPresent} 个，损坏或缺失 {failed} 个",
     "@restoreSummary": {
-        "description": "从备份恢复后的结果提示",
+        "description": "导入表情包文件后的结果提示",
         "placeholders": {
             "packs": {
                 "type": "int"
@@ -130,9 +126,9 @@
             }
         }
     },
-    "restoreInvalid": "这不是有效的备份文件",
+    "restoreInvalid": "这不是表情包文件",
     "@restoreInvalid": {
-        "description": "所选文件不是备份时的提示"
+        "description": "所选文件不是表情包文件时的提示"
     },
     "actionFailed": "操作失败：{error}",
     "@actionFailed": {
@@ -146,14 +142,6 @@
     "choosePackTitle": "添加到哪个表情包组？",
     "@choosePackTitle": {
         "description": "收到其他应用分享的文件时，选择表情包组的对话框标题"
-    },
-    "menuRenamePack": "重命名当前表情包组",
-    "@menuRenamePack": {
-        "description": "菜单项：修改当前表情包组的名称和作者"
-    },
-    "menuDeletePack": "删除当前表情包组",
-    "@menuDeletePack": {
-        "description": "菜单项：删除当前表情包组"
     },
     "renamePackTitle": "重命名表情包组",
     "@renamePackTitle": {
@@ -183,5 +171,59 @@
     "memeDeleted": "已删除",
     "@memeDeleted": {
         "description": "删除单个表情后的提示"
+    },
+    "packRename": "重命名",
+    "@packRename": {
+        "description": "表情包组的菜单项：修改名称和作者"
+    },
+    "packSave": "保存到文件",
+    "@packSave": {
+        "description": "表情包组的菜单项：把这一组保存为表情包文件"
+    },
+    "packDelete": "删除表情包组",
+    "@packDelete": {
+        "description": "表情包组的菜单项：删除这一组"
+    },
+    "packMore": "更多操作",
+    "@packMore": {
+        "description": "表情包组菜单按钮的提示"
+    },
+    "libraryMenu": "更多",
+    "@libraryMenu": {
+        "description": "右上角菜单按钮的提示"
+    },
+    "packMemeCount": "{count} 个表情",
+    "@packMemeCount": {
+        "description": "表情包组里表情的数量",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "emptyPacksTitle": "还没有表情包",
+    "@emptyPacksTitle": {
+        "description": "没有任何表情包组时的标题"
+    },
+    "emptyPackTitle": "这里还是空的",
+    "@emptyPackTitle": {
+        "description": "表情包组里没有表情时的标题"
+    },
+    "emptyPackHint": "从相册添加表情，或者在别的应用里把图片分享到这里。",
+    "@emptyPackHint": {
+        "description": "表情包组里没有表情时的提示"
+    },
+    "memeUseCount": "已分享 {count} 次",
+    "@memeUseCount": {
+        "description": "表情被分享的次数",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "loading": "正在加载",
+    "@loading": {
+        "description": "加载表情包时的无障碍标签"
     }
 }

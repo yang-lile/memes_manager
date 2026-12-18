@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
 import 'package:memes_manager/intake/service/file_picker_service.dart';
 import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
+import 'package:memes_manager/memes_package/backup/pack_file.dart';
 import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
@@ -94,26 +95,67 @@ class PackActions {
     }
   }
 
-  /// Backs [packs] up to a file the user chooses a place for. Returns whether
-  /// the backup was saved.
-  Future<bool> exportPacks(List<MemePack> packs) => _withScratch((
-    scratch,
+  /// Saves [packs] to a file the user chooses a place for. Returns whether
+  /// the file was saved.
+  Future<bool> exportPacks(List<MemePack> packs) =>
+      _withScratch((scratch) async {
+        final now = DateTime.now();
+        String two(int value) => value.toString().padLeft(2, '0');
+        final date = '${now.year}${two(now.month)}${two(now.day)}';
+        final title = packs.length == 1 ? packs.single.name : 'memes';
+        final fileName = PackFile.nameFor('$title-$date');
+
+        final file = await _writePackFile(scratch, packs, 'export');
+        return await _ref
+            .read(filePickerServiceProvider)
+            .saveBackup(file, fileName: fileName);
+      });
+
+  /// Offers [pack] to other apps, as a file this app opens on the phone it
+  /// lands on. Returns `false` when the user backed out.
+  Future<bool> sharePack(MemePack pack) => _withScratch((scratch) async {
+    final file = await _writePackFile(scratch, [
+      pack,
+    ], p.basenameWithoutExtension(PackFile.nameFor(pack.name)));
+    return await _ref.read(memeShareServiceProvider).sharePackFile(file);
+  });
+
+  /// Brings in the packs of [files], pack files another app handed over.
+  ///
+  /// Throws a [FormatException] when one of them is no pack file.
+  Future<RestoreSummary> importPackFiles(Iterable<IncomingFile> files) =>
+      _withScratch((scratch) async {
+        final backups = _ref.read(packBackupServiceProvider);
+        var summary = const RestoreSummary();
+        try {
+          for (final (index, file) in files.indexed) {
+            var onDisk = file.file;
+            if (onDisk == null) {
+              onDisk = File(
+                p.join(scratch.path, '$index.${PackFile.extension}'),
+              );
+              await onDisk.writeAsBytes(await file.readAsBytes());
+            }
+            summary += await backups.restore(onDisk);
+          }
+        } finally {
+          // A file that turns bad half way may have brought some packs in.
+          _ref.invalidate(getMemesPackagesRiverpodProvider);
+        }
+        return summary;
+      });
+
+  Future<File> _writePackFile(
+    Directory scratch,
+    List<MemePack> packs,
+    String name,
   ) async {
-    final backup = File(p.join(scratch.path, 'backup.zip'));
+    final file = File(p.join(scratch.path, '$name.${PackFile.extension}'));
     await _ref.read(packBackupServiceProvider).writeBackup([
       for (final pack in packs) pack.id,
-    ], backup);
-
-    final now = DateTime.now();
-    String two(int value) => value.toString().padLeft(2, '0');
-    final date = '${now.year}${two(now.month)}${two(now.day)}';
-    final name = packs.length == 1
-        ? packs.single.name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
-        : 'memes';
-    return await _ref
-        .read(filePickerServiceProvider)
-        .saveBackup(backup, fileName: '$name-$date.zip');
-  });
+    ], file);
+    return file;
+  }
 
   /// Lets the user pick a backup and brings its packs back. Returns `null`
   /// when nothing was picked.

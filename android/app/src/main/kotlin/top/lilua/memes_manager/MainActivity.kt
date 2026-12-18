@@ -13,7 +13,8 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Besides hosting Flutter, receives the files other apps share with this one.
+ * Besides hosting Flutter, receives the files other apps share with this one
+ * or open in it.
  *
  * Shared content is only readable while the share lasts, so it is copied into
  * the cache and Flutter is given plain file paths.
@@ -38,7 +39,19 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "accentColor") result.success(accentColor()) else result.notImplemented()
+            }
     }
+
+    /** The accent the system drew from the wallpaper, on Android 12 and later. */
+    private fun accentColor(): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getColor(android.R.color.system_accent1_500)
+        } else {
+            null
+        }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -55,6 +68,7 @@ class MainActivity : FlutterActivity() {
         val uris = when (intent?.action) {
             Intent.ACTION_SEND -> listOfNotNull(intent.streamExtra())
             Intent.ACTION_SEND_MULTIPLE -> intent.streamExtras()
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             else -> emptyList()
         }
         // The same intent comes back when the activity is recreated.
@@ -107,5 +121,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val CHANNEL = "top.lilua.memes_manager/share"
+        const val SYSTEM_CHANNEL = "top.lilua.memes_manager/system"
     }
 }

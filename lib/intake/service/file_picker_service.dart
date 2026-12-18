@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:memes_manager/memes_package/backup/pack_file.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -34,13 +35,12 @@ class FilePickerService {
   /// Asks for a backup and copies it into [directory], where it can be read
   /// at random. Returns `null` when the user backs out.
   Future<File?> pickBackup(Directory directory) async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['zip'],
-    );
+    // Any file may be picked: the system knows no type for pack files, and
+    // would grey them out if asked for one.
+    final picked = await FilePicker.pickFile();
     if (picked == null) return null;
 
-    final copy = File(p.join(directory.path, 'restore.zip'));
+    final copy = File(p.join(directory.path, 'restore.${PackFile.extension}'));
     final sink = copy.openWrite();
     try {
       await sink.addStream(picked.readAsByteStream());
@@ -50,13 +50,14 @@ class FilePickerService {
     return copy;
   }
 
-  /// Asks where to save [backup] and writes it there under [fileName].
+  /// Asks where to save [backup] and writes it there under [fileName]. It is
+  /// saved as plain bytes: told a type it knows, the system would add an
+  /// extension of its own to the name.
   /// Returns whether it was saved.
   Future<bool> saveBackup(File backup, {required String fileName}) async {
     final saved = await FilePicker.saveFileFromStream(
       fileName: fileName,
       data: backup.openRead().map(Uint8List.fromList),
-      mimeType: 'application/zip',
     );
     return saved != null;
   }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:memes_manager/memes_package/backup/pack_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -30,6 +31,15 @@ class MemeShareService {
       ),
     };
     final result = await _share.share(params);
+    return result.status != ShareResultStatus.dismissed;
+  }
+
+  /// Offers [file], which holds packs, to other apps. Returns `false` when
+  /// the user closed the share sheet without choosing an app.
+  Future<bool> sharePackFile(File file) async {
+    final result = await _share.share(
+      ShareParams(files: [XFile(file.path, mimeType: PackFile.mimeType)]),
+    );
     return result.status != ShareResultStatus.dismissed;
   }
 

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:memes_manager/home/controller/pack_actions.dart';
 import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
 import 'package:memes_manager/home/view/home_page.dart';
+import 'package:memes_manager/home/view/memes_grid_view.dart';
 import 'package:memes_manager/intake/service/share_intake_service.dart';
 import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
 import 'package:memes_manager/memes_package/model/import_summary.dart';
@@ -100,6 +101,18 @@ class _FakeActions implements PackActions {
     calls.add('restore');
     return onRestore();
   }
+
+  @override
+  Future<bool> sharePack(MemePack pack) async {
+    calls.add('share pack ${pack.name}');
+    return true;
+  }
+
+  @override
+  Future<RestoreSummary> importPackFiles(Iterable<IncomingFile> files) async {
+    calls.add('import ${[for (final file in files) file.name]}');
+    return (await onRestore())!;
+  }
 }
 
 /// Lets dialogs, menus and tabs finish moving. The page shows a progress bar
@@ -139,25 +152,42 @@ void main() {
     readAsBytes: () async => throw UnimplementedError(),
   );
 
+  /// Opens the menu behind the button called [menu] and picks [item].
+  Future<void> choose(WidgetTester tester, String menu, String item) async {
+    await tester.tap(find.byTooltip(menu));
+    await settle(tester);
+    await tester.tap(find.text(item));
+    await settle(tester);
+  }
+
+  const library = '更多';
+  const packMenu = '更多操作';
+  const restored = '导入了 1 个表情包组：新增 2 个，已存在 3 个，损坏或缺失 4 个';
+
   group('with no pack yet', () {
-    testWidgets('says so and offers only to create or restore', (tester) async {
+    testWidgets('says so and offers to create a pack or bring one in', (
+      tester,
+    ) async {
       await pumpHome(tester, []);
 
-      expect(find.text('还没有表情包组。新增一个，或者从备份恢复。'), findsOneWidget);
-      expect(find.byType(FloatingActionButton), findsNothing);
-
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
+      expect(find.text('还没有表情包'), findsOneWidget);
+      expect(find.text('新建一个表情包组，或者导入朋友发来的表情包文件。'), findsOneWidget);
       expect(find.text('新增表情包组'), findsOneWidget);
-      expect(find.text('从备份恢复'), findsOneWidget);
-      expect(find.text('从文件添加'), findsNothing);
-      expect(find.text('导出全部'), findsNothing);
+      expect(find.text('从文件导入'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byType(TabBar), findsNothing);
+    });
+
+    testWidgets('there is nothing to save yet', (tester) async {
+      await pumpHome(tester, []);
+
+      await choose(tester, library, '全部保存到文件');
+
+      expect(actions.calls, isEmpty);
     });
 
     testWidgets('a pack can be created and is shown', (tester) async {
       await pumpHome(tester, []);
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
       await tester.tap(find.text('新增表情包组'));
       await settle(tester);
 
@@ -175,12 +205,12 @@ void main() {
       expect(actions.calls, ['create 猫猫 by 作者甲']);
       expect(find.widgetWithText(Tab, '猫猫'), findsOneWidget);
       expect(find.byType(FloatingActionButton), findsOneWidget);
+      // The new pack says that it is empty, and cannot be shared yet.
+      expect(find.text('这里还是空的'), findsOneWidget);
     });
 
     testWidgets('backing out of the dialog creates nothing', (tester) async {
       await pumpHome(tester, []);
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
       await tester.tap(find.text('新增表情包组'));
       await settle(tester);
 
@@ -189,6 +219,16 @@ void main() {
 
       expect(actions.calls, isEmpty);
       expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a pack file can be brought in', (tester) async {
+      await pumpHome(tester, []);
+
+      await tester.tap(find.text('从文件导入'));
+      await settle(tester);
+
+      expect(actions.calls, ['restore']);
+      expect(find.text(restored), findsOneWidget);
     });
 
     testWidgets('files shared by another app go to a new pack', (tester) async {
@@ -224,6 +264,17 @@ void main() {
       await settle(tester);
     }
 
+    testWidgets('introduces the pack on screen', (tester) async {
+      final author = imagePack('dogs', 2).copyWith(author: '作者甲');
+      await pumpHome(tester, [imagePack('cats', 1), author]);
+
+      expect(find.text('1 个表情'), findsOneWidget);
+
+      await showDogs(tester);
+      expect(find.text('作者甲 · 2 个表情'), findsOneWidget);
+      expect(find.byType(MemeTile), findsNWidgets(2));
+    });
+
     testWidgets('the button adds from the gallery to the pack on screen', (
       tester,
     ) async {
@@ -237,18 +288,34 @@ void main() {
       expect(find.text('已添加 2 个，重复 1 个，不支持 0 个'), findsOneWidget);
     });
 
-    Future<void> choose(WidgetTester tester, String item) async {
-      await tester.tap(find.byTooltip('显示菜单'));
+    testWidgets('shares the pack on screen as one file', (tester) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+
+      await tester.tap(find.text('分享'));
       await settle(tester);
-      await tester.tap(find.text(item));
+
+      expect(actions.calls, ['share pack dogs']);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('an empty pack has nothing to share or to save', (
+      tester,
+    ) async {
+      await pumpHome(tester, [imagePack('cats', 0)]);
+
+      await tester.tap(find.text('分享'));
       await settle(tester);
-    }
+      await choose(tester, packMenu, '保存到文件');
+
+      expect(actions.calls, isEmpty);
+    });
 
     testWidgets('the menu renames the pack on screen', (tester) async {
       final author = imagePack('dogs', 2).copyWith(author: '作者甲');
       await pumpHome(tester, [imagePack('cats', 1), author]);
       await showDogs(tester);
-      await choose(tester, '重命名当前表情包组');
+      await choose(tester, packMenu, '重命名');
 
       // The dialog starts from what the pack is called now.
       expect(find.text('重命名表情包组'), findsOneWidget);
@@ -264,12 +331,12 @@ void main() {
       expect(find.widgetWithText(Tab, 'dogs'), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
       // The renamed pack stays on screen.
-      expect(find.byType(Image), findsNWidgets(2));
+      expect(find.byType(MemeTile), findsNWidgets(2));
     });
 
     testWidgets('backing out of renaming changes nothing', (tester) async {
       await pumpHome(tester, packs);
-      await choose(tester, '重命名当前表情包组');
+      await choose(tester, packMenu, '重命名');
 
       await tester.tap(find.text('取消'));
       await settle(tester);
@@ -282,27 +349,27 @@ void main() {
     ) async {
       await pumpHome(tester, packs);
       await showDogs(tester);
-      await choose(tester, '删除当前表情包组');
+      await choose(tester, packMenu, '删除表情包组');
 
       expect(find.text('是否删除dogs？'), findsOneWidget);
       expect(find.text('其中包含了2个表情包。'), findsOneWidget);
       expect(actions.calls, isEmpty);
 
-      await tester.tap(find.text('确定'));
+      await tester.tap(find.text('删除'));
       await settle(tester);
 
       expect(actions.calls, ['delete id-dogs']);
       expect(find.text('已删除dogs'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'dogs'), findsNothing);
       // The pack that is left comes on screen.
-      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(MemeTile), findsOneWidget);
     });
 
     testWidgets('a pack is kept when deleting is not confirmed', (
       tester,
     ) async {
       await pumpHome(tester, packs);
-      await choose(tester, '删除当前表情包组');
+      await choose(tester, packMenu, '删除表情包组');
 
       await tester.tap(find.text('取消'));
       await settle(tester);
@@ -314,12 +381,12 @@ void main() {
 
     testWidgets('deleting the last pack leaves the empty page', (tester) async {
       await pumpHome(tester, [imagePack('cats', 1)]);
-      await choose(tester, '删除当前表情包组');
+      await choose(tester, packMenu, '删除表情包组');
 
-      await tester.tap(find.text('确定'));
+      await tester.tap(find.text('删除'));
       await settle(tester);
 
-      expect(find.text('还没有表情包组。新增一个，或者从备份恢复。'), findsOneWidget);
+      expect(find.text('还没有表情包'), findsOneWidget);
       expect(find.byType(FloatingActionButton), findsNothing);
     });
 
@@ -327,14 +394,14 @@ void main() {
       await pumpHome(tester, packs);
       await showDogs(tester);
 
-      await tester.longPress(find.byType(Image).last);
+      await tester.longPress(find.byType(MemeTile).last);
       await settle(tester);
       await tester.tap(find.text('删除'));
       await settle(tester);
       expect(find.text('删除这个表情？'), findsOneWidget);
       expect(actions.calls, isEmpty);
 
-      await tester.tap(find.widgetWithText(FilledButton, '删除'));
+      await tester.tap(find.text('删除'));
       await settle(tester);
 
       expect(actions.calls, ['delete dogs-2.png of id-dogs']);
@@ -345,7 +412,7 @@ void main() {
       await pumpHome(tester, packs);
       await showDogs(tester);
 
-      await tester.tap(find.byType(Image).last);
+      await tester.tap(find.byType(MemeTile).last);
       await settle(tester);
 
       expect(actions.calls, ['share dogs-2.png of id-dogs']);
@@ -355,10 +422,7 @@ void main() {
     testWidgets('the menu adds from the file browser', (tester) async {
       await pumpHome(tester, packs);
 
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
-      await tester.tap(find.text('从文件添加'));
-      await settle(tester);
+      await choose(tester, packMenu, '从文件添加');
 
       expect(actions.calls, ['pick files into id-cats']);
     });
@@ -373,53 +437,40 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
 
-    testWidgets('exports the pack on screen, or all of them', (tester) async {
+    testWidgets('saves the pack on screen, or all of them', (tester) async {
       await pumpHome(tester, packs);
       await showDogs(tester);
 
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
-      await tester.tap(find.text('导出当前表情包组'));
-      await settle(tester);
-      expect(find.text('备份已保存'), findsOneWidget);
+      await choose(tester, packMenu, '保存到文件');
+      expect(find.text('已保存'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
-      await tester.tap(find.text('导出全部'));
-      await settle(tester);
+      await choose(tester, library, '全部保存到文件');
 
       expect(actions.calls, ['export [dogs]', 'export [cats, dogs]']);
     });
 
-    testWidgets('says nothing when the backup was not saved', (tester) async {
+    testWidgets('says nothing when the file was not saved', (tester) async {
       await pumpHome(tester, packs);
       actions.saves = false;
 
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
-      await tester.tap(find.text('导出全部'));
-      await settle(tester);
+      await choose(tester, library, '全部保存到文件');
 
       expect(find.byType(SnackBar), findsNothing);
     });
 
-    Future<void> restore(WidgetTester tester) async {
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
-      await tester.tap(find.text('从备份恢复'));
-      await settle(tester);
-    }
+    Future<void> restore(WidgetTester tester) =>
+        choose(tester, library, '从文件导入');
 
-    testWidgets('tells what a restore brought back', (tester) async {
+    testWidgets('tells what a pack file brought in', (tester) async {
       await pumpHome(tester, packs);
 
       await restore(tester);
 
       expect(actions.calls, ['restore']);
-      expect(find.text('恢复了 1 个表情包组：新增 2 个，已存在 3 个，损坏或缺失 4 个'), findsOneWidget);
+      expect(find.text(restored), findsOneWidget);
     });
 
-    testWidgets('says nothing when no backup was picked', (tester) async {
+    testWidgets('says nothing when no file was picked', (tester) async {
       await pumpHome(tester, packs);
       actions.onRestore = () async => null;
 
@@ -428,13 +479,13 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
 
-    testWidgets('tells when the file is not a backup', (tester) async {
+    testWidgets('tells when the file is not a pack file', (tester) async {
       await pumpHome(tester, packs);
       actions.onRestore = () async => throw const FormatException('nope');
 
       await restore(tester);
 
-      expect(find.text('这不是有效的备份文件'), findsOneWidget);
+      expect(find.text('这不是表情包文件'), findsOneWidget);
     });
 
     testWidgets('tells when something else goes wrong', (tester) async {
@@ -451,16 +502,23 @@ void main() {
       final answer = Completer<RestoreSummary?>();
       actions.onRestore = () => answer.future;
 
-      await tester.tap(find.byTooltip('显示菜单'));
+      await tester.tap(find.byTooltip(library));
       await settle(tester);
-      await tester.tap(find.text('从备份恢复'));
+      await tester.tap(find.text('从文件导入'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      // Nothing else can be started meanwhile.
       await tester.tap(find.byType(FloatingActionButton));
-      await tester.pump();
+      await tester.tap(find.text('分享'));
+      await tester.tap(find.byTooltip('新增表情包组'));
+      await tester.tap(find.byTooltip(library));
+      await tester.tap(find.byTooltip(packMenu));
+      await settle(tester);
       expect(actions.calls, ['restore']);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('重命名'), findsNothing);
 
       answer.complete(null);
       await settle(tester);
@@ -475,13 +533,29 @@ void main() {
       shares.add([incoming('a.png'), incoming('b.gif')]);
       await settle(tester);
       expect(find.text('添加到哪个表情包组？'), findsOneWidget);
-      await tester.tap(find.widgetWithText(SimpleDialogOption, 'dogs'));
+      expect(find.widgetWithText(ListTile, '1 个表情'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ListTile, 'dogs'));
       await settle(tester);
 
       expect(actions.calls, ['add [a.png, b.gif] to id-dogs']);
       expect(find.text('已添加 2 个，重复 1 个，不支持 0 个'), findsOneWidget);
       // The pack that received them is the one on screen.
-      expect(find.byType(Image), findsNWidgets(2));
+      expect(find.byType(MemeTile), findsNWidgets(2));
+    });
+
+    testWidgets('shared files can go to a pack made for them', (tester) async {
+      await pumpHome(tester, packs);
+
+      shares.add([incoming('a.png')]);
+      await settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, '新增表情包组'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).first, 'new');
+      await tester.tap(find.text('添加'));
+      await settle(tester);
+
+      expect(actions.calls, ['create new by ', 'add [a.png] to id-new']);
+      expect(find.byType(BottomSheet), findsNothing);
     });
 
     testWidgets('shared files are let go when no pack is chosen', (
@@ -498,12 +572,54 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
 
+    testWidgets('a pack file from another app is brought in as it is', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+
+      shares.add([incoming('friend.mmpack'), incoming('old backup.ZIP')]);
+      await settle(tester);
+
+      // Nobody is asked where it goes: it brings its own packs.
+      expect(actions.calls, ['import [friend.mmpack, old backup.ZIP]']);
+      expect(find.text(restored), findsOneWidget);
+    });
+
+    testWidgets('pack files and pictures handed over together both land', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+
+      shares.add([incoming('friend.mmpack'), incoming('a.png')]);
+      await settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, 'cats'));
+      await settle(tester);
+
+      expect(actions.calls, [
+        'import [friend.mmpack]',
+        'add [a.png] to id-cats',
+      ]);
+      expect(find.text('$restored\n已添加 2 个，重复 1 个，不支持 0 个'), findsOneWidget);
+    });
+
+    testWidgets('tells when what another app handed over is no pack file', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      actions.onRestore = () async => throw const FormatException('nope');
+
+      shares.add([incoming('photos.zip')]);
+      await settle(tester);
+
+      expect(find.text('这不是表情包文件'), findsOneWidget);
+    });
+
     testWidgets('a new pack comes on screen, the others stay put', (
       tester,
     ) async {
       await pumpHome(tester, packs);
       await showDogs(tester);
-      expect(find.byType(Image), findsNWidgets(2));
+      expect(find.byType(MemeTile), findsNWidgets(2));
 
       // Another pack turns up ahead of the one on screen.
       final container = ProviderScope.containerOf(
@@ -511,17 +627,15 @@ void main() {
       );
       container.read(_packs.notifier).state = [imagePack('ants', 3), ...packs];
       await settle(tester);
-      expect(find.byType(Image), findsNWidgets(2));
+      expect(find.byType(MemeTile), findsNWidgets(2));
 
-      await tester.tap(find.byTooltip('显示菜单'));
-      await settle(tester);
-      await tester.tap(find.text('新增表情包组'));
+      await tester.tap(find.byTooltip('新增表情包组'));
       await settle(tester);
       await tester.enterText(find.byType(TextField).first, 'new');
       await tester.tap(find.text('添加'));
       await settle(tester);
 
-      expect(find.byType(Image), findsNothing);
+      expect(find.byType(MemeTile), findsNothing);
       expect(find.widgetWithText(Tab, 'new'), findsOneWidget);
     });
   });

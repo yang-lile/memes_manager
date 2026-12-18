@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
+import 'package:memes_manager/memes_package/backup/pack_file.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/media_asset.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
@@ -147,6 +148,20 @@ void main() {
       expect(await newPhone.repository.getAllMemesPackage(), [cats]);
     });
 
+    test('tells what it is in its first bytes', () async {
+      final pack = await phone.repository.createPack(name: 'cats');
+      await phone.backups.writeBackup([pack.id], backup);
+
+      final archive = ZipDecoder().decodeBytes(backup.readAsBytesSync());
+      final first = archive.first;
+      expect(first.name, 'mimetype');
+      expect(utf8.decode(first.content), PackFile.mimeType);
+      // Stored as it is, right after the 30 byte header and the name.
+      final head = latin1.decode(backup.readAsBytesSync().sublist(0, 80));
+      expect(head, startsWith('PK'));
+      expect(head.substring(30), startsWith('mimetype${PackFile.mimeType}'));
+    });
+
     test('is a plain zip that mirrors the storage', () async {
       final cats = await phone.repository.createPack(name: 'cats');
       await phone.repository.addMemes(cats.id, [_incoming('a.png', png())]);
@@ -156,7 +171,7 @@ void main() {
       final archive = ZipDecoder().decodeBytes(backup.readAsBytesSync());
       expect(
         {for (final entry in archive) entry.name},
-        {'${cats.id}/manifest.json', '${cats.id}/a.png'},
+        {'mimetype', '${cats.id}/manifest.json', '${cats.id}/a.png'},
       );
     });
 
@@ -387,6 +402,14 @@ void main() {
 
     expect(summary, const RestoreSummary(packs: 1, added: 1));
     expect(newPhone.file('pack', 'a.png').readAsBytesSync(), bytes);
+  });
+
+  test('restore summaries add up', () {
+    expect(
+      const RestoreSummary(packs: 1, added: 2, alreadyPresent: 3, failed: 4) +
+          const RestoreSummary(packs: 10, added: 20, alreadyPresent: 30),
+      const RestoreSummary(packs: 11, added: 22, alreadyPresent: 33, failed: 4),
+    );
   });
 
   test('restore summaries compare by value and describe themselves', () {

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
+import 'package:memes_manager/memes_package/backup/pack_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/pack_manifest.dart';
@@ -42,6 +43,14 @@ class RestoreSummary {
   /// Memes whose file is missing from the backup or damaged.
   final int failed;
 
+  /// What this restore and [other] did together.
+  RestoreSummary operator +(RestoreSummary other) => RestoreSummary(
+    packs: packs + other.packs,
+    added: added + other.added,
+    alreadyPresent: alreadyPresent + other.alreadyPresent,
+    failed: failed + other.failed,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is RestoreSummary &&
@@ -59,15 +68,8 @@ class RestoreSummary {
       'alreadyPresent: $alreadyPresent, failed: $failed)';
 }
 
-/// Writes packs to a zip file and reads them back.
-///
-/// A backup is a plain zip that mirrors the storage layout, so it can be
-/// opened and understood without the app:
-///
-/// ```text
-/// <pack id>/manifest.json
-/// <pack id>/cat.gif
-/// ```
+/// Writes packs to a file and reads them back. See [PackFile] for what is in
+/// the file.
 class PackBackupService {
   new(this._workDirectoryService, this._repository);
 
@@ -78,6 +80,10 @@ class PackBackupService {
   Future<void> writeBackup(Iterable<String> packIds, File target) async {
     final encoder = ZipFileEncoder()..create(target.path);
     try {
+      encoder.addArchiveFile(
+        ArchiveFile.string(PackFile.mimeTypeEntry, PackFile.mimeType)
+          ..compression = CompressionType.none,
+      );
       for (final packId in packIds) {
         final pack = await _repository.getPack(packId);
         if (pack == null) throw StateError('No pack with id $packId');

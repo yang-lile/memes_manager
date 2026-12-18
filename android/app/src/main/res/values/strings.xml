@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown when the system offers this app to open a pack file. -->
+    <string name="open_pack_file">导入表情包</string>
+</resources>

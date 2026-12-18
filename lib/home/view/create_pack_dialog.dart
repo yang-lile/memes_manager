@@ -38,6 +38,9 @@ class CreatePackDialog extends HookWidget {
     }
 
     return AlertDialog(
+      icon: Icon(
+        rename == null ? Icons.create_new_folder_outlined : Icons.edit_outlined,
+      ),
       title: Text(
         rename == null ? l10n.addMemesPackageTitle : l10n.renamePackTitle,
       ),
@@ -55,6 +58,7 @@ class CreatePackDialog extends HookWidget {
                   : null,
             ),
           ),
+          const SizedBox(height: 16),
           TextField(
             controller: author,
             onSubmitted: (_) => submit(),

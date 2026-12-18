@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:memes_manager/home/controller/pack_actions.dart';
@@ -76,6 +77,20 @@ class _FakeShare extends MemeShareService {
   Future<bool> share(Meme meme, File? file) async {
     shared = meme;
     sharedFile = file;
+    return shares;
+  }
+
+  /// The pack file that was shared, and what was in it at the time.
+  File? sharedPackFile;
+  List<String> sharedPackEntries = [];
+
+  @override
+  Future<bool> sharePackFile(File file) async {
+    sharedPackFile = file;
+    sharedPackEntries = [
+      for (final entry in ZipDecoder().decodeBytes(file.readAsBytesSync()))
+        entry.name,
+    ];
     return shares;
   }
 }
@@ -263,7 +278,7 @@ void main() {
   });
 
   group('exporting', () {
-    final today = RegExp(r'-\d{8}\.zip$');
+    final today = RegExp(r'-\d{8}\.mmpack$');
 
     test('saves one pack under its name, made safe for a file', () async {
       final pack = await actions.createPack(name: 'cats/dogs: 1?');
@@ -309,6 +324,77 @@ void main() {
 
       expect(await actions.exportPacks([pack]), isFalse);
       expect(picker.scratchBackup!.existsSync(), isFalse);
+    });
+  });
+
+  group('sharing a pack', () {
+    test('offers it as a pack file named after it', () async {
+      final pack = await actions.createPack(name: 'cats/dogs');
+      await actions.addMemes(pack.id, [_incoming('a.png', png())]);
+
+      expect(await actions.sharePack(pack), isTrue);
+
+      expect(p.basename(share.sharedPackFile!.path), 'cats_dogs.mmpack');
+      expect(share.sharedPackEntries, [
+        'mimetype',
+        '${pack.id}/manifest.json',
+        '${pack.id}/a.png',
+      ]);
+      // The working copy is gone once the share sheet has it.
+      expect(share.sharedPackFile!.existsSync(), isFalse);
+    });
+
+    test('tells when the user backed out', () async {
+      final pack = await actions.createPack(name: 'cats');
+      share.shares = false;
+
+      expect(await actions.sharePack(pack), isFalse);
+    });
+  });
+
+  group('pack files handed over by another app', () {
+    Future<File> packFileOf(String app, String packName) async {
+      container = appIn(app);
+      actions = container.read(packActionsProvider);
+      final pack = await actions.createPack(name: packName);
+      await actions.addMemes(pack.id, [
+        _incoming('$packName.png', png(width: packName.length)),
+      ]);
+      await actions.exportPacks([pack]);
+      return picker.savedBackup!;
+    }
+
+    test('are brought in, from disk or from memory', () async {
+      final cats = await packFileOf('friend a', 'cats');
+      final dogs = await packFileOf('friend b', 'puppies');
+      container = appIn('mine');
+      actions = container.read(packActionsProvider);
+      expect(await packNames(), isEmpty);
+
+      final summary = await actions.importPackFiles([
+        IncomingFile.file(cats),
+        _incoming('dogs.mmpack', dogs.readAsBytesSync()),
+      ]);
+
+      expect(summary, const RestoreSummary(packs: 2, added: 2));
+      expect(await packNames(), ['cats', 'puppies']);
+    });
+
+    test('keep what came in before a file that is no pack file', () async {
+      final cats = await packFileOf('friend a', 'cats');
+      container = appIn('mine');
+      actions = container.read(packActionsProvider);
+      expect(await packNames(), isEmpty);
+
+      await expectLater(
+        actions.importPackFiles([
+          IncomingFile.file(cats),
+          _incoming('photo.zip', png()),
+        ]),
+        throwsFormatException,
+      );
+
+      expect(await packNames(), ['cats']);
     });
   });
 

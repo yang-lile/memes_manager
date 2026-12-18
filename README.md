@@ -75,6 +75,31 @@ debug key of the machine they are built on.
 Keep a copy of both files elsewhere: a lost key cannot be replaced, and the
 app then has to be uninstalled before a build signed with a new key installs.
 
+## Pack Files 📦
+
+A pack, or the whole library, is shared and backed up as one **pack file**
+with the extension `.mmpack`.
+
+- **Share**: the "分享" button of a pack hands its pack file to the system
+  share sheet. "保存到文件" writes it wherever you choose.
+- **Receive**: open a pack file from a file manager, share it to the app from
+  a chat app, or choose "从文件导入". Packs are merged by their id, so opening
+  the same file twice adds nothing twice.
+
+A pack file is a zip archive, so any zip tool can read it:
+
+```text
+mimetype                   application/vnd.memes-manager.pack+zip, stored
+<pack id>/manifest.json    name, author, memes, tags, use counts
+<pack id>/<file>           the pictures themselves
+```
+
+The `mimetype` entry comes first and is not compressed, as in EPUB, so the
+kind of file can be told from its first bytes. Plain `.zip` backups made by
+earlier versions are still read.
+
+---
+
 ## Running Tests 🧪
 
 To run all unit and widget tests use the following command:

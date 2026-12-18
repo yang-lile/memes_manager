@@ -19,6 +19,7 @@ void main() {
 
     expect(incoming.name, '猫 1.png');
     expect(await incoming.readAsBytes(), [1, 2, 3]);
+    expect(incoming.file, file);
   });
 
   test('import summaries compare by value and describe themselves', () {
