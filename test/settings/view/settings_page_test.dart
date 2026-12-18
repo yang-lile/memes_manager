@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memes_manager/settings/model/app_settings.dart';
@@ -7,12 +9,15 @@ import '../../helpers/helpers.dart';
 
 void main() {
   late MemorySettingsStore store;
+  late FakeAppCache cache;
 
   Future<void> pumpSettings(
     WidgetTester tester, [
     AppSettings settings = const AppSettings(),
+    FakeAppCache? withCache,
   ]) async {
     store = MemorySettingsStore(settings);
+    cache = withCache ?? FakeAppCache();
     await tester.pumpApp(
       Builder(
         builder: (context) => Scaffold(
@@ -23,9 +28,11 @@ void main() {
         ),
       ),
       settings: store,
+      cache: cache,
     );
     await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
   }
 
   group('the default author', () {
@@ -123,8 +130,68 @@ void main() {
 
         expect(store.saved.memeLayout, layout);
         expect(isSelected(tester, label), isTrue);
+        // Told above the drawings, under the name of the setting.
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, 1000));
+        await tester.pumpAndSettle();
         expect(find.textContaining(hint), findsOneWidget);
       }
+    });
+  });
+
+  group('the cache', () {
+    Future<void> showCache(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        find.text('清理缓存'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    bool canClear(WidgetTester tester) =>
+        tester.widget<ListTile>(find.widgetWithText(ListTile, '清理缓存')).enabled;
+
+    testWidgets('says how much room it takes', (tester) async {
+      await pumpSettings(
+        tester,
+        const AppSettings(),
+        FakeAppCache(3 * 1024 * 1024),
+      );
+      await showCache(tester);
+
+      expect(find.text('存储'), findsOneWidget);
+      expect(find.text('占用 3.0 MB，表情包不受影响'), findsOneWidget);
+      expect(canClear(tester), isTrue);
+    });
+
+    testWidgets('cannot be cleared before it is measured', (tester) async {
+      final slow = _SlowCache();
+      await pumpSettings(tester, const AppSettings(), slow);
+      await showCache(tester);
+
+      expect(find.text('正在计算…'), findsOneWidget);
+      expect(canClear(tester), isFalse);
+
+      slow.measured.complete(0);
+      await tester.pumpAndSettle();
+      expect(find.text('没有缓存'), findsOneWidget);
+    });
+
+    testWidgets('is cleared with a tap, pictures in memory too', (
+      tester,
+    ) async {
+      await pumpSettings(tester, const AppSettings(), FakeAppCache(2048));
+      await showCache(tester);
+      final images = PaintingBinding.instance.imageCache;
+
+      await tester.tap(find.text('清理缓存'));
+      await tester.pumpAndSettle();
+
+      expect(cache.cleared, 1);
+      expect(images.currentSize, 0);
+      expect(find.text('已清理 2 KB'), findsOneWidget);
+      expect(find.text('没有缓存'), findsOneWidget);
+      expect(canClear(tester), isFalse);
     });
   });
 
@@ -146,4 +213,12 @@ void main() {
     );
     expect(sketch.shouldRepaint(LayoutSketch(MemeLayout.cards, dark)), isTrue);
   });
+}
+
+/// A cache that takes its time to be measured.
+class _SlowCache extends FakeAppCache {
+  final measured = Completer<int>();
+
+  @override
+  Future<int> size() => measured.future;
 }

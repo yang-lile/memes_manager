@@ -10,6 +10,7 @@ import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/repository/memes_package_repository.dart';
+import 'package:memes_manager/settings/controller/app_cache.dart';
 import 'package:memes_manager/settings/controller/settings.dart';
 import 'package:memes_manager/share/service/meme_share_service.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
@@ -196,7 +197,9 @@ class PackActions {
 
   /// Runs [body] with a directory of its own that is gone afterwards.
   Future<T> _withScratch<T>(Future<T> Function(Directory) body) async {
-    final scratch = await Directory.systemTemp.createTemp('memes_manager');
+    final scratch = await _ref
+        .read(cacheDirectoryProvider)
+        .createTemp('memes_manager');
     try {
       return await body(scratch);
     } finally {

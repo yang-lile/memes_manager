@@ -39,7 +39,14 @@ void main() {
     expect(find.byType(MemeTile), findsNWidgets(3));
     for (var i = 1; i <= 3; i++) {
       final file = File(p.join('root', 'memes', 'id-cats', 'cats-$i.png'));
-      expect(find.image(Image.file(file).image), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              (widget.image as ResizeImage).imageProvider == FileImage(file),
+        ),
+        findsOneWidget,
+      );
     }
   });
 
@@ -152,6 +159,65 @@ void main() {
       // The corners are those of the picture, not of the square around it.
       final picture = tester.getSize(within('wide', ClipRRect));
       expect(picture.width / picture.height, closeTo(2, 0.01));
+    });
+
+    testWidgets('pictures are decoded at the size they are shown at', (
+      tester,
+    ) async {
+      await pumpGrid(tester, shapes);
+
+      ResizeImage decoded(String id) =>
+          tester
+                  .widget<Image>(
+                    find.descendant(
+                      of: find.byWidgetPredicate(
+                        (widget) => widget is MemeTile && widget.meme.id == id,
+                      ),
+                      matching: find.byType(Image),
+                    ),
+                  )
+                  .image
+              as ResizeImage;
+      final room = tester.getSize(
+        find
+            .descendant(
+              of: find.byWidgetPredicate(
+                (widget) => widget is MemeTile && widget.meme.id == 'wide',
+              ),
+              matching: find.byType(Center),
+            )
+            .first,
+      );
+      final ratio = tester.view.devicePixelRatio;
+
+      // A wide picture is as wide as its room; a tall one as high.
+      expect(decoded('wide').width, (room.width * ratio).ceil());
+      expect(decoded('wide').height, isNull);
+      expect(decoded('tall').width, isNull);
+      expect(decoded('tall').height, (room.height * ratio).ceil());
+      // Never more than the picture has.
+      expect(decoded('wide').allowUpscaling, isFalse);
+    });
+
+    testWidgets('photos are decoded to cover their cells', (tester) async {
+      await pumpGrid(tester, shapes, layout: MemeLayout.photos);
+
+      final wide =
+          tester
+                  .widget<Image>(
+                    find.descendant(
+                      of: find.byWidgetPredicate(
+                        (widget) =>
+                            widget is MemeTile && widget.meme.id == 'wide',
+                      ),
+                      matching: find.byType(Image),
+                    ),
+                  )
+                  .image
+              as ResizeImage;
+
+      expect(wide.width, isNull);
+      expect(wide.height, isNotNull);
     });
 
     testWidgets('a picture of unknown size is rounded as its room', (

@@ -416,5 +416,39 @@
     "memesSorted": "顺序已保存",
     "@memesSorted": {
         "description": "保存表情顺序后的提示"
+    },
+    "settingsStorage": "存储",
+    "@settingsStorage": {
+        "description": "设置页里存储相关的分组标题"
+    },
+    "clearCache": "清理缓存",
+    "@clearCache": {
+        "description": "设置项：清理缓存"
+    },
+    "cacheSize": "占用 {size}，表情包不受影响",
+    "@cacheSize": {
+        "description": "缓存占用的大小",
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "cacheMeasuring": "正在计算…",
+    "@cacheMeasuring": {
+        "description": "正在计算缓存大小"
+    },
+    "cacheEmpty": "没有缓存",
+    "@cacheEmpty": {
+        "description": "缓存为空"
+    },
+    "cacheCleared": "已清理 {size}",
+    "@cacheCleared": {
+        "description": "清理缓存后的提示",
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
     }
 }

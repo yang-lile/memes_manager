@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:memes_manager/home/widgets/meme_details.dart';
 import 'package:memes_manager/l10n/l10n.dart';
+import 'package:memes_manager/settings/controller/app_cache.dart';
 import 'package:memes_manager/settings/controller/settings.dart';
 import 'package:memes_manager/settings/model/app_settings.dart';
 
@@ -19,6 +21,21 @@ class SettingsPage extends ConsumerWidget {
     final l10n = context.l10n;
     final settings = ref.watch(settingsProvider);
     final controller = ref.read(settingsProvider.notifier);
+
+    final cacheSize = ref.watch(cacheSizeProvider);
+
+    Future<void> clearCache() async {
+      final messenger = ScaffoldMessenger.of(context);
+      // Pictures decoded for the screen are kept in memory as well.
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+      final freed = await ref.read(appCacheProvider).clear();
+      ref.invalidate(cacheSizeProvider);
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.cacheCleared(formatByteSize(freed)))),
+      );
+    }
 
     Future<void> editAuthor() async {
       final author = await showDialog<String>(
@@ -44,16 +61,28 @@ class SettingsPage extends ConsumerWidget {
             onTap: editAuthor,
           ),
           _SectionTitle(l10n.settingsDisplay),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              l10n.memeLayout,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+          // A setting like any other, which happens to be chosen from the
+          // drawings below it rather than from a dialog.
+          ListTile(
+            leading: const Icon(Icons.dashboard_outlined),
+            title: Text(l10n.memeLayout),
+            subtitle: Text(layoutHint(l10n, settings.memeLayout)),
           ),
           _LayoutChooser(
             selected: settings.memeLayout,
             onSelected: controller.setMemeLayout,
+          ),
+          _SectionTitle(l10n.settingsStorage),
+          ListTile(
+            leading: const Icon(Icons.cleaning_services_outlined),
+            title: Text(l10n.clearCache),
+            subtitle: Text(switch (cacheSize) {
+              AsyncData(value: 0) => l10n.cacheEmpty,
+              AsyncData(:final value) => l10n.cacheSize(formatByteSize(value)),
+              _ => l10n.cacheMeasuring,
+            }),
+            enabled: (cacheSize.value ?? 0) > 0,
+            onTap: clearCache,
           ),
         ],
       ),
@@ -75,7 +104,9 @@ class _SectionTitle extends StatelessWidget {
         header: true,
         child: Text(
           title,
-          style: theme.textTheme.labelLarge?.copyWith(
+          // A heading over the settings in it: a title, which in Material 3
+          // is smaller than the settings themselves and set apart by color.
+          style: theme.textTheme.titleSmall?.copyWith(
             color: theme.colorScheme.primary,
           ),
         ),
@@ -131,41 +162,27 @@ class _LayoutChooser extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.1,
-            children: [
-              for (final layout in MemeLayout.values)
-                _LayoutOption(
-                  layout: layout,
-                  label: layoutName(l10n, layout),
-                  selected: layout == selected,
-                  onTap: () => onSelected(layout),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Text(
-            layoutHint(l10n, selected),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        // Not the room for the system bars: the page around it sees to that.
+        padding: EdgeInsets.zero,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 1.1,
+        children: [
+          for (final layout in MemeLayout.values)
+            _LayoutOption(
+              layout: layout,
+              label: layoutName(l10n, layout),
+              selected: layout == selected,
+              onTap: () => onSelected(layout),
             ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -237,7 +254,8 @@ class _LayoutOption extends StatelessWidget {
                     Expanded(
                       child: Text(
                         label,
-                        style: theme.textTheme.titleSmall?.copyWith(
+                        // The label of a control, as on a chip or a button.
+                        style: theme.textTheme.labelLarge?.copyWith(
                           color: selected
                               ? colorScheme.onSecondaryContainer
                               : colorScheme.onSurface,

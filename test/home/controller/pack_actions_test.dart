@@ -13,6 +13,7 @@ import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
+import 'package:memes_manager/settings/controller/app_cache.dart';
 import 'package:memes_manager/settings/controller/settings.dart';
 import 'package:memes_manager/share/service/meme_share_service.dart';
 import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
@@ -108,6 +109,9 @@ void main() {
       overrides: [
         appDocumentDirectoryProvider.overrideWithValue(
           Directory(p.join(temp.path, name)),
+        ),
+        cacheDirectoryProvider.overrideWithValue(
+          Directory(p.join(temp.path, '$name-cache'))..createSync(),
         ),
         filePickerServiceProvider.overrideWithValue(picker),
         memeShareServiceProvider.overrideWithValue(share),

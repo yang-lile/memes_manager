@@ -14,8 +14,21 @@ void main() {
   Future<void> pumpCover(WidgetTester tester, MemePack pack) =>
       tester.pumpApp(Center(child: PackCoverView(pack: pack)));
 
-  Finder picture(String name) => find.image(
-    Image.file(File(p.join('root', 'memes', 'id-cats', name))).image,
+  /// The picture [name] of the pack, decoded no larger than it is shown.
+  Finder picture(String name) => find.byWidgetPredicate(
+    (widget) =>
+        widget is Image &&
+        widget.image is ResizeImage &&
+        (widget.image as ResizeImage).imageProvider ==
+            FileImage(File(p.join('root', 'memes', 'id-cats', name))) &&
+        (widget.image as ResizeImage).width ==
+            (56 *
+                    WidgetsBinding
+                        .instance
+                        .platformDispatcher
+                        .implicitView!
+                        .devicePixelRatio)
+                .ceil(),
   );
 
   testWidgets('shows the first picture of the pack', (tester) async {

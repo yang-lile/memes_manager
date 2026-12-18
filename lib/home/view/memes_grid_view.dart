@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memes_manager/home/controller/pack_actions.dart';
 import 'package:memes_manager/home/widgets/confirm_delete_dialog.dart';
+import 'package:memes_manager/home/widgets/decode_size.dart';
 import 'package:memes_manager/home/widgets/empty_state.dart';
 import 'package:memes_manager/home/widgets/meme_details.dart';
 import 'package:memes_manager/home/widgets/meme_sheet.dart';
@@ -343,31 +344,65 @@ class MemeContentView extends ConsumerWidget {
 
   /// The picture in [file], with round corners where the picture is, not
   /// where its room is: a wide picture in a square room is rounded at its
-  /// own edges.
-  Widget _picture(File file, MediaAsset asset) {
-    // Small pictures are scaled up, so that all memes come at one size.
-    Widget image(BoxFit fit) => Image.file(
-      file,
-      fit: fit,
-      width: double.infinity,
-      height: double.infinity,
-    );
-    if (radius == 0) return image(fit);
+  /// own edges. It is decoded at the size it is shown at.
+  Widget _picture(File file, MediaAsset asset) => LayoutBuilder(
+    builder: (context, constraints) {
+      final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+      // Small pictures are scaled up, so that all memes come at one size.
+      Widget image(BoxFit fit) {
+        final (cacheWidth, cacheHeight) = decodeSize(
+          box: constraints.biggest,
+          devicePixelRatio: devicePixelRatio,
+          fit: fit,
+          width: asset.width,
+          height: asset.height,
+        );
+        return Image.file(
+          file,
+          fit: fit,
+          width: double.infinity,
+          height: double.infinity,
+          cacheWidth: cacheWidth,
+          cacheHeight: cacheHeight,
+        );
+      }
 
-    final corners = BorderRadius.circular(radius);
-    final (width, height) = (asset.width, asset.height);
-    if (fit != BoxFit.contain ||
-        width == null ||
-        height == null ||
-        width <= 0 ||
-        height <= 0) {
-      return ClipRRect(borderRadius: corners, child: image(fit));
-    }
-    return Center(
-      child: AspectRatio(
-        aspectRatio: width / height,
-        child: ClipRRect(borderRadius: corners, child: image(BoxFit.cover)),
-      ),
-    );
-  }
+      if (radius == 0) return image(fit);
+
+      final corners = BorderRadius.circular(radius);
+      final (width, height) = (asset.width, asset.height);
+      if (fit != BoxFit.contain ||
+          width == null ||
+          height == null ||
+          width <= 0 ||
+          height <= 0) {
+        return ClipRRect(borderRadius: corners, child: image(fit));
+      }
+      // Shown whole and rounded at its own edges: as the picture covers
+      // the room of its own shape, it is decoded as if it were contained.
+      final (cacheWidth, cacheHeight) = decodeSize(
+        box: constraints.biggest,
+        devicePixelRatio: devicePixelRatio,
+        fit: BoxFit.contain,
+        width: width,
+        height: height,
+      );
+      return Center(
+        child: AspectRatio(
+          aspectRatio: width / height,
+          child: ClipRRect(
+            borderRadius: corners,
+            child: Image.file(
+              file,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              cacheWidth: cacheWidth,
+              cacheHeight: cacheHeight,
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }

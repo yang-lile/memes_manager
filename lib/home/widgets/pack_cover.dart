@@ -1,5 +1,6 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:memes_manager/home/widgets/decode_size.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/model/pack_cover.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
@@ -15,6 +16,15 @@ class PackCoverView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final cover = pack.cover;
+    final decoded = cover == null
+        ? (null, null)
+        : decodeSize(
+            box: Size.square(size),
+            devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+            fit: BoxFit.cover,
+            width: cover.width,
+            height: cover.height,
+          );
 
     return Material(
       color: colorScheme.secondaryContainer,
@@ -33,6 +43,8 @@ class PackCoverView extends ConsumerWidget {
                     .watch(workDirectoryServiceProvider)
                     .getPackFile(pack.id, cover.relativePath),
                 fit: BoxFit.cover,
+                cacheWidth: decoded.$1,
+                cacheHeight: decoded.$2,
               ),
       ),
     );
