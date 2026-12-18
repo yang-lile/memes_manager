@@ -13,6 +13,7 @@ import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
+import 'package:memes_manager/settings/controller/settings.dart';
 import 'package:memes_manager/share/service/meme_share_service.dart';
 import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
 import 'package:path/path.dart' as p;
@@ -183,6 +184,18 @@ void main() {
       expect(picker.askedGallery, isFalse);
       expect(picker.cleared, 0);
     });
+  });
+
+  test('a pack made without an author gets the default author', () async {
+    await container.read(settingsProvider.notifier).setAuthor('小李');
+
+    final defaulted = await actions.createPack(name: 'cats');
+    final blank = await actions.createPack(name: 'dogs', author: '');
+    final own = await actions.createPack(name: 'ants', author: '甲');
+
+    expect(defaulted.author, '小李');
+    expect(blank.author, '小李');
+    expect(own.author, '甲');
   });
 
   group('changing packs', () {

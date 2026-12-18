@@ -10,6 +10,7 @@ import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/repository/memes_package_repository.dart';
+import 'package:memes_manager/settings/controller/settings.dart';
 import 'package:memes_manager/share/service/meme_share_service.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
 import 'package:path/path.dart' as p;
@@ -30,8 +31,15 @@ class PackActions {
   MemesPackageRepository get _repository =>
       _ref.read(memesPackageRepositoryProvider);
 
+  /// Makes a pack. Without an [author], it gets the default author of the
+  /// settings, if there is one.
   Future<MemePack> createPack({required String name, String? author}) async {
-    final pack = await _repository.createPack(name: name, author: author);
+    final pack = await _repository.createPack(
+      name: name,
+      author: author == null || author.isEmpty
+          ? _ref.read(settingsProvider).author
+          : author,
+    );
     _ref.invalidate(getMemesPackagesRiverpodProvider);
     return pack;
   }

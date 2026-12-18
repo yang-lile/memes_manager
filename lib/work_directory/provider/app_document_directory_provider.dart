@@ -4,7 +4,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app_document_directory_provider.g.dart';
 
-@riverpod
+/// Where the app keeps its files. It never changes while the app runs.
+@Riverpod(keepAlive: true)
 Directory appDocumentDirectory(Ref ref) {
   throw UnimplementedError();
 }

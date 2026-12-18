@@ -15,6 +15,8 @@ import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/script/pack_script.dart';
+import 'package:memes_manager/settings/model/app_settings.dart';
+import 'package:memes_manager/settings/view/settings_page.dart';
 
 import '../../helpers/helpers.dart';
 
@@ -143,7 +145,11 @@ void main() {
   late _FakeActions actions;
   late StreamController<List<IncomingFile>> shares;
 
-  Future<void> pumpHome(WidgetTester tester, List<MemePack> packs) async {
+  Future<void> pumpHome(
+    WidgetTester tester,
+    List<MemePack> packs, {
+    AppSettings settings = const AppSettings(),
+  }) async {
     shares = StreamController();
     addTearDown(shares.close);
     actions = _FakeActions(
@@ -159,6 +165,7 @@ void main() {
         packActionsProvider.overrideWithValue(actions),
         sharedFilesProvider.overrideWith((ref) => shares.stream),
       ],
+      settings: MemorySettingsStore(settings),
     );
     await settle(tester);
   }
@@ -223,6 +230,45 @@ void main() {
       expect(find.byType(FloatingActionButton), findsOneWidget);
       // The new pack says that it is empty, and cannot be shared yet.
       expect(find.text('这里还是空的'), findsOneWidget);
+    });
+
+    testWidgets('the author is left to the default when there is one', (
+      tester,
+    ) async {
+      await pumpHome(tester, [], settings: const AppSettings(author: '小李'));
+      await tester.tap(find.text('新增表情包组'));
+      await settle(tester);
+
+      final author = tester.widget<TextField>(find.byType(TextField).last);
+      expect(author.decoration!.hintText, '小李');
+      expect(find.text('不填就用「小李」'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, 'cats');
+      await tester.tap(find.text('添加'));
+      await settle(tester);
+
+      // The page hands over no author, and the default is filled in later.
+      expect(actions.calls, ['create cats by ']);
+    });
+
+    testWidgets('without a default the author field says nothing more', (
+      tester,
+    ) async {
+      await pumpHome(tester, []);
+      await tester.tap(find.text('新增表情包组'));
+      await settle(tester);
+
+      final author = tester.widget<TextField>(find.byType(TextField).last);
+      expect(author.decoration!.hintText, isNull);
+      expect(find.textContaining('不填就用'), findsNothing);
+    });
+
+    testWidgets('the menu opens the settings', (tester) async {
+      await pumpHome(tester, []);
+
+      await choose(tester, library, '设置');
+
+      expect(find.byType(SettingsPage), findsOneWidget);
     });
 
     testWidgets('backing out of the dialog creates nothing', (tester) async {
@@ -329,12 +375,17 @@ void main() {
 
     testWidgets('the menu renames the pack on screen', (tester) async {
       final author = imagePack('dogs', 2).copyWith(author: '作者甲');
-      await pumpHome(tester, [imagePack('cats', 1), author]);
+      await pumpHome(tester, [
+        imagePack('cats', 1),
+        author,
+      ], settings: const AppSettings(author: '小李'));
       await showDogs(tester);
       await choose(tester, packMenu, '重命名');
 
       // The dialog starts from what the pack is called now.
       expect(find.text('重命名表情包组'), findsOneWidget);
+      // A pack that is renamed keeps its author: no default is offered.
+      expect(find.textContaining('不填就用'), findsNothing);
       expect(find.widgetWithText(TextField, 'dogs'), findsOneWidget);
       expect(find.widgetWithText(TextField, '作者甲'), findsOneWidget);
 

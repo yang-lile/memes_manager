@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memes_manager/home/controller/pack_actions.dart';
 import 'package:memes_manager/home/view/memes_grid_view.dart';
+import 'package:memes_manager/memes_package/model/media_asset.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
+import 'package:memes_manager/settings/model/app_settings.dart';
 import 'package:memes_manager/share/service/meme_share_service.dart';
 import 'package:path/path.dart' as p;
 
@@ -19,6 +21,7 @@ void main() {
     Widget? header,
     PackActions? actions,
     MemeShareService? share,
+    MemeLayout layout = MemeLayout.cards,
   }) => tester.pumpApp(
     Scaffold(
       body: MemesGridView(pack: pack, header: header),
@@ -27,6 +30,7 @@ void main() {
       if (actions != null) packActionsProvider.overrideWithValue(actions),
       if (share != null) memeShareServiceProvider.overrideWithValue(share),
     ],
+    settings: MemorySettingsStore(AppSettings(memeLayout: layout)),
   );
 
   testWidgets('shows image memes from the pack directory', (tester) async {
@@ -64,6 +68,190 @@ void main() {
     expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
     expect(find.byIcon(Icons.animation_outlined), findsOneWidget);
     expect(find.text(r'¯\_(ツ)_/¯'), findsOneWidget);
+  });
+
+  group('the layout', () {
+    /// A picture of [width] × [height].
+    Meme shaped(String id, int width, int height) => Meme(
+      id: id,
+      addedAt: DateTime.utc(2026),
+      content: MemeContent.image(
+        asset: sampleAsset('$id.png').copyWith(width: width, height: height),
+      ),
+    );
+
+    final shapes = samplePack(
+      'shapes',
+      memes: [
+        shaped('square', 200, 200),
+        shaped('wide', 400, 200),
+        shaped('tall', 200, 400),
+        shaped('square2', 100, 100),
+        Meme(
+          id: 'text',
+          content: const MemeContent.text(text: 'shrug'),
+          addedAt: DateTime.utc(2026),
+        ),
+      ],
+    );
+
+    Material frameOf(WidgetTester tester, String id) => tester.widget<Material>(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is MemeTile && widget.meme.id == id,
+        ),
+        matching: find.byType(Material),
+      ),
+    );
+
+    Size sizeOf(WidgetTester tester, String id) => tester.getSize(
+      find.byWidgetPredicate(
+        (widget) => widget is MemeTile && widget.meme.id == id,
+      ),
+    );
+
+    BoxFit? fitOf(WidgetTester tester, String id) => tester
+        .widget<Image>(
+          find.descendant(
+            of: find.byWidgetPredicate(
+              (widget) => widget is MemeTile && widget.meme.id == id,
+            ),
+            matching: find.byType(Image),
+          ),
+        )
+        .fit;
+
+    double radiusOf(WidgetTester tester, String id) =>
+        ((frameOf(tester, id).shape! as RoundedRectangleBorder).borderRadius
+                as BorderRadius)
+            .topLeft
+            .x;
+
+    testWidgets('cards frame every meme whole, on a card', (tester) async {
+      await pumpGrid(tester, shapes);
+
+      expect(find.byType(MemeTile), findsNWidgets(5));
+      expect(radiusOf(tester, 'wide'), 16);
+      expect(frameOf(tester, 'wide').color, isNot(Colors.transparent));
+      expect(fitOf(tester, 'wide'), BoxFit.contain);
+      expect(sizeOf(tester, 'wide'), sizeOf(tester, 'tall'));
+    });
+
+    testWidgets('stickers show every meme whole, on nothing', (tester) async {
+      await pumpGrid(tester, shapes, layout: MemeLayout.stickers);
+
+      expect(frameOf(tester, 'wide').color, Colors.transparent);
+      expect(fitOf(tester, 'wide'), BoxFit.contain);
+      // Smaller than cards, so more fit in a row.
+      expect(sizeOf(tester, 'square').width, lessThanOrEqualTo(100));
+    });
+
+    testWidgets('photos fill square cells from edge to edge', (tester) async {
+      await pumpGrid(tester, shapes, layout: MemeLayout.photos);
+
+      expect(radiusOf(tester, 'wide'), 0);
+      expect(fitOf(tester, 'wide'), BoxFit.cover);
+      expect(sizeOf(tester, 'wide').width, sizeOf(tester, 'wide').height);
+      expect(tester.getTopLeft(find.byType(MemeTile).first).dx, 0);
+    });
+
+    testWidgets('masonry keeps the shape of every meme', (tester) async {
+      await pumpGrid(tester, shapes, layout: MemeLayout.masonry);
+
+      expect(find.byType(MemeTile), findsNWidgets(5));
+      expect(fitOf(tester, 'wide'), BoxFit.cover);
+      final wide = sizeOf(tester, 'wide');
+      final tall = sizeOf(tester, 'tall');
+      expect(wide.width / wide.height, closeTo(2, 0.01));
+      expect(tall.width / tall.height, closeTo(0.5, 0.01));
+      expect(sizeOf(tester, 'text').aspectRatio, closeTo(1, 0.01));
+    });
+
+    testWidgets('masonry puts each meme under the shortest column', (
+      tester,
+    ) async {
+      await pumpGrid(tester, shapes, layout: MemeLayout.masonry);
+
+      Offset at(String id) => tester.getTopLeft(
+        find.byWidgetPredicate(
+          (widget) => widget is MemeTile && widget.meme.id == id,
+        ),
+      );
+      final columns = {
+        for (final id in ['square', 'wide', 'tall', 'square2', 'text'])
+          at(id).dx,
+      };
+      // The test screen is 800 wide: six columns of at most 140.
+      expect(columns, hasLength(5));
+      expect(at('wide').dy, at('square').dy);
+    });
+
+    testWidgets('masonry has a column at least, however narrow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(60, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await pumpGrid(tester, shapes, layout: MemeLayout.masonry);
+
+      final square = tester.getTopLeft(find.byType(MemeTile).first);
+      final wide = tester.getTopLeft(find.byType(MemeTile).at(1));
+      expect(wide.dx, square.dx);
+      expect(wide.dy, greaterThan(square.dy));
+    });
+
+    testWidgets('text gets room around it where pictures get none', (
+      tester,
+    ) async {
+      await pumpGrid(tester, shapes, layout: MemeLayout.photos);
+
+      EdgeInsetsGeometry paddingOf(String id) => tester
+          .widget<Padding>(
+            find
+                .descendant(
+                  of: find.byWidgetPredicate(
+                    (widget) => widget is MemeTile && widget.meme.id == id,
+                  ),
+                  matching: find.byType(Padding),
+                )
+                .first,
+          )
+          .padding;
+
+      expect(paddingOf('wide'), EdgeInsets.zero);
+      expect(paddingOf('text'), const EdgeInsets.all(8));
+    });
+  });
+
+  group('the shape of a meme', () {
+    Meme meme(MemeContent content) =>
+        Meme(id: 'm', content: content, addedAt: DateTime.utc(2026));
+    MemeContent picture({int? width, int? height}) => MemeContent.image(
+      asset: const MediaAsset(
+        relativePath: 'a.png',
+        mimeType: 'image/png',
+        byteSize: 1,
+        sha256: 'a',
+      ).copyWith(width: width, height: height),
+    );
+
+    test('is its width over its height', () {
+      expect(memeAspectRatio(meme(picture(width: 300, height: 200))), 1.5);
+    });
+
+    test('is square when it is not known', () {
+      expect(memeAspectRatio(meme(const MemeContent.text(text: 'hi'))), 1);
+      expect(memeAspectRatio(meme(picture(width: 300))), 1);
+      expect(memeAspectRatio(meme(picture(height: 300))), 1);
+      expect(memeAspectRatio(meme(picture(width: 0, height: 300))), 1);
+      expect(memeAspectRatio(meme(picture(width: 300, height: 0))), 1);
+    });
+
+    test('is kept within reason', () {
+      expect(memeAspectRatio(meme(picture(width: 1000, height: 100))), 2);
+      expect(memeAspectRatio(meme(picture(width: 100, height: 1000))), 0.5);
+    });
   });
 
   testWidgets('names each meme for those who cannot see it', (tester) async {

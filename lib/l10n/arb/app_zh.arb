@@ -331,5 +331,74 @@
     "close": "关闭",
     "@close": {
         "description": "关闭页面的按钮说明"
+    },
+    "settings": "设置",
+    "@settings": {
+        "description": "设置页的标题和入口"
+    },
+    "settingsPacks": "表情包组",
+    "@settingsPacks": {
+        "description": "设置页里表情包组相关的分组标题"
+    },
+    "settingsDisplay": "显示",
+    "@settingsDisplay": {
+        "description": "设置页里显示相关的分组标题"
+    },
+    "defaultAuthor": "默认作者名",
+    "@defaultAuthor": {
+        "description": "设置项：新建表情包组时默认使用的作者名"
+    },
+    "defaultAuthorUnset": "未设置",
+    "@defaultAuthorUnset": {
+        "description": "默认作者名还没有设置"
+    },
+    "defaultAuthorHelper": "新建表情包组时不填作者，就用这个名字",
+    "@defaultAuthorHelper": {
+        "description": "编辑默认作者名时的说明"
+    },
+    "authorDefaultHelper": "不填就用「{author}」",
+    "@authorDefaultHelper": {
+        "description": "新建表情包组时作者输入框下的说明",
+        "placeholders": {
+            "author": {
+                "type": "String"
+            }
+        }
+    },
+    "memeLayout": "表情排列",
+    "@memeLayout": {
+        "description": "设置项：表情在表情包组里怎么排列"
+    },
+    "layoutCards": "卡片",
+    "@layoutCards": {
+        "description": "排列方式：圆角卡片"
+    },
+    "layoutCardsHint": "每个表情一张圆角卡片，留有间距，完整显示",
+    "@layoutCardsHint": {
+        "description": "卡片排列的说明"
+    },
+    "layoutStickers": "贴纸",
+    "@layoutStickers": {
+        "description": "排列方式：贴纸"
+    },
+    "layoutStickersHint": "没有底色和边框，透明背景的表情直接浮在页面上，像聊天软件的表情面板",
+    "@layoutStickersHint": {
+        "description": "贴纸排列的说明"
+    },
+    "layoutPhotos": "相册",
+    "@layoutPhotos": {
+        "description": "排列方式：相册方格"
+    },
+    "layoutPhotosHint": "方格铺满屏幕，间隙极细，像手机相册；不是正方形的表情会被裁掉边",
+    "@layoutPhotosHint": {
+        "description": "相册排列的说明"
+    },
+    "layoutMasonry": "瀑布流",
+    "@layoutMasonry": {
+        "description": "排列方式：瀑布流"
+    },
+    "layoutMasonryHint": "分列排列，每个表情保持原来的长宽比例，长图宽图都完整显示",
+    "@layoutMasonryHint": {
+        "description": "瀑布流排列的说明"
     }
 }

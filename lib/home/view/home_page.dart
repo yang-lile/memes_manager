@@ -24,6 +24,7 @@ import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/script/pack_script.dart';
+import 'package:memes_manager/settings/view/settings_page.dart';
 
 class HomePage extends ConsumerWidget {
   const new({super.key});
@@ -255,6 +256,12 @@ class HomeView extends HookConsumerWidget {
                 onSelected: memesPackages.isEmpty
                     ? null
                     : () => run(() => export(memesPackages)),
+              ),
+              MenuAction(
+                icon: Icons.settings_outlined,
+                label: l10n.settings,
+                onSelected: () => showSettings(context),
+                dividerAbove: true,
               ),
             ],
           ),
