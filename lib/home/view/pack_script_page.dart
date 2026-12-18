@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:memes_manager/home/widgets/discard_dialog.dart';
 import 'package:memes_manager/home/widgets/script_error.dart';
 import 'package:memes_manager/l10n/l10n.dart';
 import 'package:memes_manager/memes_package/script/pack_script.dart';
@@ -63,24 +64,7 @@ class PackScriptPage extends HookWidget {
 
     Future<void> leave() async {
       final navigator = Navigator.of(context);
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(l10n.discardTitle),
-          content: Text(l10n.discardContent),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l10n.discardNo),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(l10n.discardYes),
-            ),
-          ],
-        ),
-      );
-      if (discard ?? false) navigator.pop();
+      if (await showDiscardDialog(context)) navigator.pop();
     }
 
     return PopScope(

@@ -594,6 +594,48 @@ return {
       });
     });
 
+    group('ordering memes', () {
+      late MemePack pack;
+
+      setUp(() async {
+        final created = await repository.createPack(name: 'cats');
+        await repository.addMemes(created.id, [
+          IncomingFile(name: 'a.png', readAsBytes: () async => png()),
+          IncomingFile(name: 'b.png', readAsBytes: () async => png(width: 2)),
+          IncomingFile(name: 'c.png', readAsBytes: () async => png(width: 3)),
+        ]);
+        pack = (await repository.getPack(created.id))!;
+      });
+
+      Future<List<String>> order() async => [
+        for (final meme in (await repository.getPack(pack.id))!.memes)
+          meme.content.asset!.relativePath,
+      ];
+      String idOf(String file) => pack.memes
+          .firstWhere((meme) => meme.content.asset!.relativePath == file)
+          .id;
+
+      test('puts them in the order given', () async {
+        await repository.reorderMemes(pack.id, [
+          idOf('c.png'),
+          idOf('a.png'),
+          idOf('b.png'),
+        ]);
+
+        expect(await order(), ['c.png', 'a.png', 'b.png']);
+      });
+
+      test('keeps memes it was not told about, after the others', () async {
+        await repository.reorderMemes(pack.id, [idOf('c.png'), 'gone']);
+
+        expect(await order(), ['c.png', 'a.png', 'b.png']);
+      });
+
+      test('fails for a pack that is gone', () {
+        expect(repository.reorderMemes('nope', []), throwsStateError);
+      });
+    });
+
     group('deleting a meme', () {
       late MemePack pack;
 

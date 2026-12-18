@@ -10,6 +10,7 @@ import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
 import 'package:memes_manager/home/view/create_pack_dialog.dart';
 import 'package:memes_manager/home/view/memes_grid_view.dart';
 import 'package:memes_manager/home/view/pack_script_page.dart';
+import 'package:memes_manager/home/view/sort_memes_page.dart';
 import 'package:memes_manager/home/widgets/action_menu.dart';
 import 'package:memes_manager/home/widgets/choose_pack_sheet.dart';
 import 'package:memes_manager/home/widgets/confirm_delete_dialog.dart';
@@ -102,6 +103,13 @@ class HomeView extends HookConsumerWidget {
       unawaited(settings.setLastPack(pack.id));
       final index = memesPackages.indexWhere((other) => other.id == pack.id);
       if (index >= 0) tabController.animateTo(index);
+    }
+
+    Future<String?> sortMemes(MemePack pack) async {
+      final order = await showSortMemes(context, pack: pack);
+      if (order == null) return null;
+      await actions.reorderMemes(pack.id, order);
+      return l10n.memesSorted;
     }
 
     /// Runs [action] and tells the user how it went, with the message it
@@ -356,6 +364,7 @@ class HomeView extends HookConsumerWidget {
                           run(() => pickAndAdd(pack, fromGallery: false)),
                       onRename: () => run(() => renamePack(pack)),
                       onEditRules: () => run(() => editRules(pack)),
+                      onSort: () => run(() => sortMemes(pack)),
                       onSave: () => run(() => export([pack])),
                       onDelete: () => run(() => deletePack(pack)),
                     ),

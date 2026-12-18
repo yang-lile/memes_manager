@@ -202,6 +202,26 @@ class MemesPackageRepository {
     );
   }
 
+  /// Puts the memes of the pack identified by [packId] in the order of
+  /// [memeIds]. Memes that are not named keep their order, after the
+  /// others, so that memes added in the meantime are not lost; ids of memes
+  /// that are gone are passed over.
+  Future<void> reorderMemes(String packId, List<String> memeIds) async {
+    final pack = await getPack(packId);
+    if (pack == null) throw StateError('No pack with id $packId');
+    final byId = {for (final meme in pack.memes) meme.id: meme};
+    final named = {for (final id in memeIds) id: ?byId[id]};
+    await savePack(
+      pack.copyWith(
+        memes: [
+          ...named.values,
+          for (final meme in pack.memes)
+            if (!named.containsKey(meme.id)) meme,
+        ],
+      ),
+    );
+  }
+
   /// Gives the pack identified by [packId] another name and author. Its
   /// directory is named after its id, and stays where it is.
   Future<void> renamePack(

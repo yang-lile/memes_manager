@@ -223,6 +223,19 @@ void main() {
       expect((await packs()).map((pack) => pack.id), [dogs.id]);
     });
 
+    test('memes put in another order show up in it', () async {
+      final pack = await actions.createPack(name: 'cats');
+      await actions.addMemes(pack.id, [
+        _incoming('a.png', png()),
+        _incoming('b.png', png(width: 2)),
+      ]);
+      final [first, second] = (await packs()).single.memes;
+
+      await actions.reorderMemes(pack.id, [second.id, first.id]);
+
+      expect((await packs()).single.memes, [second, first]);
+    });
+
     test('deletes a meme, which leaves its pack', () async {
       final pack = await actions.createPack(name: 'cats');
       await actions.addMemes(pack.id, [

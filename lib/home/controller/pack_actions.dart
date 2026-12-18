@@ -63,6 +63,12 @@ class PackActions {
   }
 
   /// The rules of the pack identified by [packId], as Lua code.
+  /// Puts the memes of a pack in the order of [memeIds].
+  Future<void> reorderMemes(String packId, List<String> memeIds) async {
+    await _repository.reorderMemes(packId, memeIds);
+    _ref.invalidate(getMemesPackagesRiverpodProvider);
+  }
+
   Future<String> getPackScript(String packId) => _repository.getScript(packId);
 
   Future<void> setPackScript(String packId, String script) =>

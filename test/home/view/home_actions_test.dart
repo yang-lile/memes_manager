@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/legacy.dart';
@@ -8,6 +9,7 @@ import 'package:memes_manager/home/controller/pack_actions.dart';
 import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
 import 'package:memes_manager/home/view/home_page.dart';
 import 'package:memes_manager/home/view/memes_grid_view.dart';
+import 'package:memes_manager/home/view/sort_memes_page.dart';
 import 'package:memes_manager/intake/service/share_intake_service.dart';
 import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
 import 'package:memes_manager/memes_package/model/import_summary.dart';
@@ -113,6 +115,11 @@ class _FakeActions implements PackActions {
 
   @override
   Future<String> getPackScript(String packId) async => script;
+
+  @override
+  Future<void> reorderMemes(String packId, List<String> memeIds) async {
+    calls.add('order $packId: ${memeIds.join(', ')}');
+  }
 
   @override
   Future<void> setPackScript(String packId, String script) async {
@@ -595,6 +602,57 @@ void main() {
       expect(actions.calls, ['script of id-dogs: -- none']);
       expect(find.text('规则已保存'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('the menu sorts the memes of the pack on screen', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+      await choose(tester, packMenu, '排序');
+      expect(find.byType(SortMemesPage), findsOneWidget);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('dogs-1.png'))),
+      );
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await gesture.moveTo(
+        tester.getCenter(find.byKey(const ValueKey('dogs-2.png'))),
+      );
+      await tester.pump();
+      await gesture.up();
+      await settle(tester);
+      await tester.tap(find.text('完成'));
+      await settle(tester);
+
+      expect(actions.calls, ['order id-dogs: dogs-2.png, dogs-1.png']);
+      expect(find.text('顺序已保存'), findsOneWidget);
+    });
+
+    testWidgets('a pack of one has no order to change', (tester) async {
+      await pumpHome(tester, packs);
+
+      await tester.tap(find.byTooltip(packMenu));
+      await settle(tester);
+
+      final sort = tester.widget<PopupMenuItem<VoidCallback>>(
+        find.widgetWithText(PopupMenuItem<VoidCallback>, '排序'),
+      );
+      expect(sort.enabled, isFalse);
+    });
+
+    testWidgets('the order stays as it is when sorting is closed', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      await showDogs(tester);
+      await choose(tester, packMenu, '排序');
+
+      await tester.tap(find.byTooltip('关闭'));
+      await settle(tester);
+
+      expect(actions.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('rules stay as they are when the editor is closed', (

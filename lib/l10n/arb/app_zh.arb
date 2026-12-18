@@ -400,5 +400,21 @@
     "layoutMasonryHint": "分列排列，每个表情保持原来的长宽比例，长图宽图都完整显示",
     "@layoutMasonryHint": {
         "description": "瀑布流排列的说明"
+    },
+    "packSort": "排序",
+    "@packSort": {
+        "description": "包菜单：进入排序模式调整表情顺序"
+    },
+    "sortHint": "长按表情，拖到想要的位置",
+    "@sortHint": {
+        "description": "排序模式顶部的说明"
+    },
+    "sortDone": "完成",
+    "@sortDone": {
+        "description": "排序模式保存顺序的按钮"
+    },
+    "memesSorted": "顺序已保存",
+    "@memesSorted": {
+        "description": "保存表情顺序后的提示"
     }
 }
