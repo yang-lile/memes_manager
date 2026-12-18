@@ -18,12 +18,9 @@ abstract final class PackFile {
   /// document: a tool that looks at the first bytes finds it there.
   static const mimeTypeEntry = 'mimetype';
 
-  /// Whether a file called [name] may hold packs. Plain zips count, since
-  /// backups made by earlier versions are just that.
-  static bool hasName(String name) {
-    final lower = name.toLowerCase();
-    return lower.endsWith('.$extension') || lower.endsWith('.zip');
-  }
+  /// Whether a file called [name] is a pack file, going by its extension.
+  static bool hasName(String name) =>
+      name.toLowerCase().endsWith('.$extension');
 
   /// A file name for packs known as [title], safe on every file system.
   static String nameFor(String title) {

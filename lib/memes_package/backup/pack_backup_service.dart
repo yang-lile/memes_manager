@@ -117,7 +117,8 @@ class PackBackupService {
   /// Nothing the app holds is removed or overwritten: a pack that already
   /// exists only gains the memes it lacks.
   ///
-  /// Throws a [FormatException] when [backup] is not a backup.
+  /// Throws a [FormatException] when [backup] is not a pack file: any other
+  /// zip is turned away, even one that happens to hold a manifest.
   Future<RestoreSummary> restore(File backup) async {
     final input = InputFileStream(backup.path);
     try {
@@ -130,6 +131,10 @@ class PackBackupService {
               p.posix.basename(entry.name) == PackManifest.fileName)
             entry,
       ];
+      final type = archive.find(PackFile.mimeTypeEntry);
+      if (type == null || utf8.decode(type.content) != PackFile.mimeType) {
+        throw const FormatException('Not a pack file');
+      }
       if (manifests.isEmpty) {
         throw const FormatException('No pack in this file');
       }

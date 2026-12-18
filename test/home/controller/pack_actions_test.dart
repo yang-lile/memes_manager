@@ -389,7 +389,7 @@ void main() {
       await expectLater(
         actions.importPackFiles([
           IncomingFile.file(cats),
-          _incoming('photo.zip', png()),
+          _incoming('photo.mmpack', png()),
         ]),
         throwsFormatException,
       );

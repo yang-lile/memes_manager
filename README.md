@@ -95,8 +95,8 @@ mimetype                   application/vnd.memes-manager.pack+zip, stored
 ```
 
 The `mimetype` entry comes first and is not compressed, as in EPUB, so the
-kind of file can be told from its first bytes. Plain `.zip` backups made by
-earlier versions are still read.
+kind of file can be told from its first bytes. A zip without it is not
+taken for a pack file.
 
 ---
 

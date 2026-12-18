@@ -62,8 +62,16 @@ void main() {
   });
 
   /// Writes a zip by hand, to stand for a backup the app did not make.
-  void writeZip(Map<String, List<int>> entries) {
+  /// Writes a pack file by hand. [type] is what it says it is; `null`
+  /// leaves that out, as in any other zip.
+  void writeZip(
+    Map<String, List<int>> entries, {
+    String? type = PackFile.mimeType,
+  }) {
     final archive = Archive();
+    if (type != null) {
+      archive.addFile(ArchiveFile.string(PackFile.mimeTypeEntry, type));
+    }
     for (final MapEntry(:key, :value) in entries.entries) {
       archive.addFile(ArchiveFile.bytes(key, value));
     }
@@ -378,6 +386,32 @@ void main() {
       await expectLater(
         newPhone.backups.restore(backup),
         throwsFormatException,
+      );
+    });
+
+    test('is refused when it does not say that it is a pack file', () async {
+      final entries = {
+        'pack/manifest.json': manifestOf(
+          packOf([imageMeme('a', 'a.png', good)]),
+        ),
+        'pack/a.png': good,
+      };
+
+      for (final type in [null, 'application/epub+zip']) {
+        writeZip(entries, type: type);
+
+        await expectLater(
+          newPhone.backups.restore(backup),
+          throwsFormatException,
+          reason: 'type $type',
+        );
+      }
+      expect(newPhone.root.existsSync(), isFalse);
+
+      writeZip(entries);
+      expect(
+        await newPhone.backups.restore(backup),
+        const RestoreSummary(packs: 1, added: 1),
       );
     });
 

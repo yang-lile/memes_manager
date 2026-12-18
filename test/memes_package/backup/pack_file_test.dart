@@ -7,10 +7,8 @@ void main() {
     expect(PackFile.hasName('CATS.MMPACK'), isTrue);
     expect(PackFile.hasName('cats.png'), isFalse);
     expect(PackFile.hasName('mmpack'), isFalse);
-  });
-
-  test('a zip may hold packs too, as older backups do', () {
-    expect(PackFile.hasName('memes-20261217.zip'), isTrue);
+    // Any other zip is not ours to open.
+    expect(PackFile.hasName('memes-20261217.zip'), isFalse);
   });
 
   test('names a file after what it holds, made safe for a file', () {

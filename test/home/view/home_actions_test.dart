@@ -577,11 +577,11 @@ void main() {
     ) async {
       await pumpHome(tester, packs);
 
-      shares.add([incoming('friend.mmpack'), incoming('old backup.ZIP')]);
+      shares.add([incoming('friend.mmpack'), incoming('FAMILY.MMPACK')]);
       await settle(tester);
 
       // Nobody is asked where it goes: it brings its own packs.
-      expect(actions.calls, ['import [friend.mmpack, old backup.ZIP]']);
+      expect(actions.calls, ['import [friend.mmpack, FAMILY.MMPACK]']);
       expect(find.text(restored), findsOneWidget);
     });
 
@@ -608,7 +608,7 @@ void main() {
       await pumpHome(tester, packs);
       actions.onRestore = () async => throw const FormatException('nope');
 
-      shares.add([incoming('photos.zip')]);
+      shares.add([incoming('photos.mmpack')]);
       await settle(tester);
 
       expect(find.text('这不是表情包文件'), findsOneWidget);
