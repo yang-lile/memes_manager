@@ -16,6 +16,7 @@ dependencies:
   flutter_hooks: ^0.21.4
   flutter_localizations:
     sdk: flutter
+  flutter_lua_bridge: ^0.5.0
   freezed_annotation: ^3.1.0
   hooks_riverpod: ^3.5.0
   intl: any

@@ -6,7 +6,7 @@
 ///
 /// ```text
 /// mimetype               the type below, stored first and uncompressed
-/// <pack id>/manifest.json
+/// <pack id>/pack.lua
 /// <pack id>/cat.gif
 /// ```
 abstract final class PackFile {

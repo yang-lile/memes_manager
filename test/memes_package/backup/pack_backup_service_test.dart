@@ -15,6 +15,7 @@ import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/model/pack_manifest.dart';
 import 'package:memes_manager/memes_package/repository/memes_package_repository.dart';
+import 'package:memes_manager/memes_package/script/pack_document.dart';
 import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
 import 'package:path/path.dart' as p;
@@ -79,7 +80,9 @@ void main() {
   }
 
   List<int> manifestOf(MemePack pack, {int schemaVersion = 1}) => utf8.encode(
-    jsonEncode(PackManifest(pack: pack, schemaVersion: schemaVersion)),
+    PackDocument(
+      manifest: PackManifest(pack: pack, schemaVersion: schemaVersion),
+    ).encode(),
   );
 
   Meme imageMeme(String id, String relativePath, List<int> bytes) => Meme(
@@ -156,6 +159,37 @@ void main() {
       expect(await newPhone.repository.getAllMemesPackage(), [cats]);
     });
 
+    test(
+      'carries the rules of a pack to a phone that lacks the pack',
+      () async {
+        const theirs = 'return { check = function() end }\n';
+        final cats = await phone.repository.createPack(name: 'cats');
+        await phone.repository.setScript(cats.id, theirs);
+        await phone.repository.addMemes(cats.id, [_incoming('a.png', png())]);
+        await phone.backups.writeBackup([cats.id], backup);
+
+        await newPhone.backups.restore(backup);
+
+        expect(await newPhone.repository.getScript(cats.id), theirs);
+
+        // A pack the phone already has keeps the rules it has.
+        const mine = '-- mine\n';
+        await newPhone.repository.setScript(cats.id, mine);
+        await phone.repository.addMemes(cats.id, [
+          _incoming('b.png', png(width: 2)),
+        ]);
+        await phone.backups.writeBackup([cats.id], backup);
+
+        final summary = await newPhone.backups.restore(backup);
+
+        expect(
+          summary,
+          const RestoreSummary(packs: 1, added: 1, alreadyPresent: 1),
+        );
+        expect(await newPhone.repository.getScript(cats.id), mine);
+      },
+    );
+
     test('tells what it is in its first bytes', () async {
       final pack = await phone.repository.createPack(name: 'cats');
       await phone.backups.writeBackup([pack.id], backup);
@@ -179,7 +213,7 @@ void main() {
       final archive = ZipDecoder().decodeBytes(backup.readAsBytesSync());
       expect(
         {for (final entry in archive) entry.name},
-        {'mimetype', '${cats.id}/manifest.json', '${cats.id}/a.png'},
+        {'mimetype', '${cats.id}/pack.lua', '${cats.id}/a.png'},
       );
     });
 
@@ -259,7 +293,7 @@ void main() {
       phone.file('pack', 'a.png').writeAsBytesSync(mine);
       phone.file('pack', 'a-1.png').writeAsBytesSync([0]);
       writeZip({
-        'pack/manifest.json': manifestOf(
+        'pack/pack.lua': manifestOf(
           packOf([imageMeme('theirs', 'a.png', theirs)]),
         ),
         'pack/a.png': theirs,
@@ -281,7 +315,7 @@ void main() {
         packOf([imageMeme('one', 'a.png', bytes)]),
       );
       writeZip({
-        'pack/manifest.json': manifestOf(
+        'pack/pack.lua': manifestOf(
           packOf([imageMeme('two', 'copy.png', bytes)]),
         ),
         'pack/copy.png': bytes,
@@ -299,7 +333,7 @@ void main() {
     test('loses the memes whose file is missing, resized or altered', () async {
       final altered = png(width: 5);
       writeZip({
-        'pack/manifest.json': manifestOf(
+        'pack/pack.lua': manifestOf(
           packOf([
             imageMeme('good', 'good.png', good),
             imageMeme('missing', 'missing.png', png(width: 2)),
@@ -324,7 +358,7 @@ void main() {
 
     test('cannot write outside the pack', () async {
       writeZip({
-        'pack/manifest.json': manifestOf(
+        'pack/pack.lua': manifestOf(
           packOf([
             imageMeme('up', '../../escaped.png', good),
             imageMeme('dot', './a.png', good),
@@ -343,13 +377,13 @@ void main() {
             .listSync(recursive: true)
             .whereType<File>()
             .map((file) => p.basename(file.path)),
-        ['manifest.json'],
+        ['pack.lua'],
       );
     });
 
     test('is refused when a pack id is not a plain name', () async {
       for (final id in ['..', '.', '', 'a/b', r'a\b']) {
-        writeZip({'pack/manifest.json': manifestOf(packOf([], id: id))});
+        writeZip({'pack/pack.lua': manifestOf(packOf([], id: id))});
 
         await expectLater(
           newPhone.backups.restore(backup),
@@ -361,9 +395,7 @@ void main() {
     });
 
     test('is refused when it comes from a newer version', () async {
-      writeZip({
-        'pack/manifest.json': manifestOf(packOf([]), schemaVersion: 2),
-      });
+      writeZip({'pack/pack.lua': manifestOf(packOf([]), schemaVersion: 2)});
 
       await expectLater(
         newPhone.backups.restore(backup),
@@ -372,7 +404,9 @@ void main() {
     });
 
     test('is refused when a manifest cannot be read', () async {
-      writeZip({'pack/manifest.json': utf8.encode('{"pack": 1}')});
+      writeZip({
+        'pack/pack.lua': utf8.encode('--[==[ mmpack:data\n{"pack": 1}\n]==]\n'),
+      });
 
       await expectLater(
         newPhone.backups.restore(backup),
@@ -391,9 +425,7 @@ void main() {
 
     test('is refused when it does not say that it is a pack file', () async {
       final entries = {
-        'pack/manifest.json': manifestOf(
-          packOf([imageMeme('a', 'a.png', good)]),
-        ),
+        'pack/pack.lua': manifestOf(packOf([imageMeme('a', 'a.png', good)])),
         'pack/a.png': good,
       };
 
@@ -428,7 +460,7 @@ void main() {
   test('a pack at the top of the zip is restored too', () async {
     final bytes = png();
     writeZip({
-      'manifest.json': manifestOf(packOf([imageMeme('a', 'a.png', bytes)])),
+      'pack.lua': manifestOf(packOf([imageMeme('a', 'a.png', bytes)])),
       'a.png': bytes,
     });
 

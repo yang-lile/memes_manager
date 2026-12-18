@@ -36,7 +36,20 @@ void main() {
     );
     expect(
       summary.toString(),
-      'ImportSummary(added: 1, duplicates: 2, unsupported: 3)',
+      'ImportSummary(added: 1, duplicates: 2, unsupported: 3, rejected: 0, '
+      'rejection: null)',
+    );
+
+    const turnedAway = ImportSummary(rejected: 2, rejection: 'too large');
+    expect(
+      turnedAway,
+      const ImportSummary(rejected: 2, rejection: 'too large'),
+    );
+    expect(turnedAway, isNot(const ImportSummary(rejected: 2)));
+    expect(turnedAway, isNot(const ImportSummary(rejection: 'too large')));
+    expect(
+      turnedAway.toString(),
+      contains('rejected: 2, rejection: too large'),
     );
   });
 

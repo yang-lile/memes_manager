@@ -225,5 +225,111 @@
     "loading": "正在加载",
     "@loading": {
         "description": "加载表情包时的无障碍标签"
+    },
+    "packRules": "规则脚本",
+    "@packRules": {
+        "description": "表情包组菜单里编辑规则脚本的入口，也是编辑页的标题"
+    },
+    "scriptHint": "用 Lua 写这组表情包的规则。添加表情时会调用 check(meme, pack)：返回一段文字，就拒绝这个表情并显示这段文字。",
+    "@scriptHint": {
+        "description": "规则脚本编辑页的说明"
+    },
+    "scriptFieldHint": "还没有规则",
+    "@scriptFieldHint": {
+        "description": "规则脚本输入框为空时的占位提示"
+    },
+    "scriptSave": "保存",
+    "@scriptSave": {
+        "description": "保存规则脚本的按钮"
+    },
+    "scriptInsertExample": "插入示例",
+    "@scriptInsertExample": {
+        "description": "往空的规则脚本里填入示例的按钮"
+    },
+    "scriptSaved": "规则已保存",
+    "@scriptSaved": {
+        "description": "规则脚本保存成功的提示"
+    },
+    "scriptErrorAt": "第 {line} 行：{message}",
+    "@scriptErrorAt": {
+        "description": "规则脚本出错的位置和原因",
+        "placeholders": {
+            "line": {
+                "type": "int"
+            },
+            "message": {
+                "type": "String"
+            }
+        }
+    },
+    "scriptTookTooLong": "脚本运行超时",
+    "@scriptTookTooLong": {
+        "description": "规则脚本运行太久"
+    },
+    "scriptTooMuchMemory": "脚本占用内存过多",
+    "@scriptTooMuchMemory": {
+        "description": "规则脚本占用内存超限"
+    },
+    "scriptNotATable": "脚本要返回一个表",
+    "@scriptNotATable": {
+        "description": "规则脚本返回的不是表"
+    },
+    "scriptCheckNotAFunction": "check 要是一个函数",
+    "@scriptCheckNotAFunction": {
+        "description": "规则脚本里的 check 不是函数"
+    },
+    "scriptBadAnswer": "check 只能什么都不返回，或返回一段说明原因的文字",
+    "@scriptBadAnswer": {
+        "description": "规则脚本里的 check 返回了别的东西"
+    },
+    "scriptFailed": "规则脚本出错：{error}",
+    "@scriptFailed": {
+        "description": "运行规则脚本出错时的提示",
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "importRejected": "{count} 个不符合这组的规则",
+    "@importRejected": {
+        "description": "添加表情时被规则拒绝的数量",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "importRejectedBecause": "{count} 个不符合这组的规则：{reason}",
+    "@importRejectedBecause": {
+        "description": "添加表情时被规则拒绝的数量和第一条原因",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            },
+            "reason": {
+                "type": "String"
+            }
+        }
+    },
+    "discardTitle": "放弃修改？",
+    "@discardTitle": {
+        "description": "关闭编辑页时确认放弃未保存修改的标题"
+    },
+    "discardContent": "修改还没有保存。",
+    "@discardContent": {
+        "description": "关闭编辑页时确认放弃未保存修改的说明"
+    },
+    "discardYes": "放弃",
+    "@discardYes": {
+        "description": "确认放弃未保存的修改"
+    },
+    "discardNo": "继续编辑",
+    "@discardNo": {
+        "description": "不放弃，回到编辑"
+    },
+    "close": "关闭",
+    "@close": {
+        "description": "关闭页面的按钮说明"
     }
 }

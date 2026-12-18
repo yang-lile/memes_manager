@@ -327,6 +327,15 @@ void main() {
     });
   });
 
+  test('the rules of a pack can be read and written', () async {
+    final pack = await actions.createPack(name: 'cats');
+    expect(await actions.getPackScript(pack.id), isEmpty);
+
+    await actions.setPackScript(pack.id, 'return {}');
+
+    expect(await actions.getPackScript(pack.id), 'return {}');
+  });
+
   group('sharing a pack', () {
     test('offers it as a pack file named after it', () async {
       final pack = await actions.createPack(name: 'cats/dogs');
@@ -337,7 +346,7 @@ void main() {
       expect(p.basename(share.sharedPackFile!.path), 'cats_dogs.mmpack');
       expect(share.sharedPackEntries, [
         'mimetype',
-        '${pack.id}/manifest.json',
+        '${pack.id}/pack.lua',
         '${pack.id}/a.png',
       ]);
       // The working copy is gone once the share sheet has it.

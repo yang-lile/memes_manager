@@ -89,14 +89,48 @@ with the extension `.mmpack`.
 A pack file is a zip archive, so any zip tool can read it:
 
 ```text
-mimetype                   application/vnd.memes-manager.pack+zip, stored
-<pack id>/manifest.json    name, author, memes, tags, use counts
-<pack id>/<file>           the pictures themselves
+mimetype               application/vnd.memes-manager.pack+zip, stored
+<pack id>/pack.lua     the pack: its data, then its rules
+<pack id>/<file>       the pictures themselves
 ```
 
 The `mimetype` entry comes first and is not compressed, as in EPUB, so the
 kind of file can be told from its first bytes. A zip without it is not
 taken for a pack file.
+
+### pack.lua
+
+Every pack is described by one Lua file in two parts:
+
+```lua
+--[==[ mmpack:data
+{
+  "pack": { "id": "…", "name": "cats", "memes": [ … ] },
+  "schemaVersion": 1
+}
+]==]
+-- meme: name, title, kind, mime, bytes, width, height, animated, tags
+-- pack: id, name, author, count
+return {
+  check = function(meme, pack)
+    if meme.bytes > 512 * 1024 then
+      return "larger than 512 KB"
+    end
+  end,
+}
+```
+
+- **The data** is JSON inside a Lua comment. The app rewrites it on every
+  change and reads it without running anything, so a pack can always be
+  listed, whatever its script does.
+- **The rules** are everything after the comment. They belong to the author
+  of the pack, are edited under "规则脚本", and are kept byte for byte.
+  `check` is called for every meme about to be added: returning a string
+  turns the meme away and shows the string.
+
+Rules travel with the pack, so they may be written by anyone. They run with
+the Lua language, `table` and `math` only: no files, no network, no `string`
+library. A script is stopped after 200 ms or 16 MB.
 
 ---
 

@@ -14,6 +14,7 @@ import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
+import 'package:memes_manager/memes_package/script/pack_script.dart';
 
 import '../../helpers/helpers.dart';
 
@@ -27,6 +28,9 @@ class _FakeActions implements PackActions {
   final calls = <String>[];
 
   ImportSummary? importSummary = const ImportSummary(added: 2, duplicates: 1);
+
+  /// What picking memes fails with, if anything.
+  Exception? pickFailure;
   bool saves = true;
   Future<RestoreSummary?> Function() onRestore = () async =>
       const RestoreSummary(packs: 1, added: 2, alreadyPresent: 3, failed: 4);
@@ -54,6 +58,7 @@ class _FakeActions implements PackActions {
     required bool fromGallery,
   }) async {
     calls.add('pick ${fromGallery ? 'gallery' : 'files'} into $packId');
+    if (pickFailure case final failure?) throw failure;
     return importSummary;
   }
 
@@ -100,6 +105,17 @@ class _FakeActions implements PackActions {
   Future<RestoreSummary?> restoreBackup() {
     calls.add('restore');
     return onRestore();
+  }
+
+  String script = '';
+
+  @override
+  Future<String> getPackScript(String packId) async => script;
+
+  @override
+  Future<void> setPackScript(String packId, String script) async {
+    calls.add('script of $packId: $script');
+    this.script = script;
   }
 
   @override
@@ -425,6 +441,84 @@ void main() {
       await choose(tester, packMenu, '从文件添加');
 
       expect(actions.calls, ['pick files into id-cats']);
+    });
+
+    testWidgets('tells how many memes the rules turned away, and why', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      actions.importSummary = const ImportSummary(
+        added: 1,
+        rejected: 2,
+        rejection: '不是正方形',
+      );
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await settle(tester);
+
+      expect(
+        find.text('已添加 1 个，重复 0 个，不支持 0 个\n2 个不符合这组的规则：不是正方形'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('tells how many when the rules gave no reason', (tester) async {
+      await pumpHome(tester, packs);
+      actions.importSummary = const ImportSummary(rejected: 1);
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await settle(tester);
+
+      expect(find.text('已添加 0 个，重复 0 个，不支持 0 个\n1 个不符合这组的规则'), findsOneWidget);
+    });
+
+    testWidgets('tells when the rules of the pack cannot be run', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      actions.pickFailure = const PackScriptException(
+        PackScriptFault.failed,
+        message: 'broken',
+        line: 2,
+      );
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await settle(tester);
+
+      expect(find.text('规则脚本出错：第 2 行：broken'), findsOneWidget);
+    });
+
+    testWidgets('the menu opens the rules of the pack on screen', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      actions.script = 'return {}';
+      await showDogs(tester);
+      await choose(tester, packMenu, '规则脚本');
+
+      expect(find.widgetWithText(TextField, 'return {}'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '-- none');
+      await tester.pump();
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+
+      expect(actions.calls, ['script of id-dogs: -- none']);
+      expect(find.text('规则已保存'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('rules stay as they are when the editor is closed', (
+      tester,
+    ) async {
+      await pumpHome(tester, packs);
+      await choose(tester, packMenu, '规则脚本');
+
+      await tester.tap(find.byTooltip('关闭'));
+      await settle(tester);
+
+      expect(actions.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('says nothing when nothing was picked', (tester) async {

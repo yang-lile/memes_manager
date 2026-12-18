@@ -11,6 +11,8 @@ import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/model/pack_manifest.dart';
 import 'package:memes_manager/memes_package/repository/memes_package_repository.dart';
+import 'package:memes_manager/memes_package/script/pack_document.dart';
+import 'package:memes_manager/memes_package/script/pack_script.dart';
 import 'package:memes_manager/work_directory/provider/app_document_directory_provider.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
 import 'package:path/path.dart' as p;
@@ -45,8 +47,9 @@ void main() {
   }
 
   Map<String, Object?> readManifest(String packId) {
-    final file = File(p.join(memes.path, packId, PackManifest.fileName));
-    return jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+    final file = File(p.join(memes.path, packId, PackDocument.fileName));
+    final manifest = PackDocument.decode(file.readAsStringSync()).manifest;
+    return jsonDecode(jsonEncode(manifest)) as Map<String, Object?>;
   }
 
   group('MemesPackageRepository', () {
@@ -204,9 +207,36 @@ void main() {
         expect(packs.map((pack) => pack.name), ['cats', 'dogs', 'zebra']);
       });
 
+      test('keeps the rules of a pack whose data is damaged', () async {
+        await writeFile('pack-7/a.png', png());
+        await writeFile(
+          'pack-7/pack.lua',
+          text('--[==[ mmpack:data\n{ not json\n]==]\nreturn {}\n'),
+        );
+
+        final pack = (await repository.getAllMemesPackage()).single;
+
+        expect(pack.memes, hasLength(1));
+        expect(await repository.getScript('pack-7'), 'return {}\n');
+      });
+
+      test('rebuilds a pack whose file is not text at all', () async {
+        await writeFile('pack-7/a.png', png());
+        await writeFile('pack-7/pack.lua', [0xff, 0xfe, 0x00, 0xc3]);
+
+        final pack = (await repository.getAllMemesPackage()).single;
+
+        expect(pack.id, 'pack-7');
+        expect(pack.memes, hasLength(1));
+        expect(await repository.getScript('pack-7'), isEmpty);
+      });
+
       test('rebuilds a damaged manifest and keeps the pack id', () async {
         await writeFile('pack-7/a.png', png());
-        await writeFile('pack-7/manifest.json', text('{ not json'));
+        await writeFile(
+          'pack-7/pack.lua',
+          text('--[==[ mmpack:data\n{ not json'),
+        );
 
         final pack = (await repository.getAllMemesPackage()).single;
 
@@ -246,6 +276,139 @@ void main() {
 
       late String packId;
       setUp(() async => packId = (await repository.createPack(name: 'p')).id);
+
+      group('to a pack with rules', () {
+        const square = '''
+return {
+  check = function(meme, pack)
+    if meme.width ~= meme.height then return "not square" end
+    if pack.count >= 1 and meme.name == "late.png" then return false end
+  end,
+}
+''';
+
+        List<String> filesOf(String packId) => [
+          for (final entity in Directory(p.join(memes.path, packId)).listSync())
+            p.basename(entity.path),
+        ]..sort();
+
+        test('leaves out what the rules turn away, and tells why', () async {
+          await repository.setScript(packId, square);
+
+          final summary = await repository.addMemes(packId, [
+            incoming('wide.png', png(width: 4, height: 2)),
+            incoming('a.png', png(width: 2, height: 2)),
+            incoming('tall.png', png(width: 2, height: 4)),
+            incoming('notes.txt', text('hi')),
+            incoming('again.png', png(width: 2, height: 2)),
+          ]);
+
+          expect(
+            summary,
+            const ImportSummary(
+              added: 1,
+              duplicates: 1,
+              unsupported: 1,
+              rejected: 2,
+              rejection: 'not square',
+            ),
+          );
+          expect(filesOf(packId), ['a.png', 'pack.lua']);
+          expect((await repository.getPack(packId))!.memes, hasLength(1));
+        });
+
+        test('may be turned away without a reason', () async {
+          await repository.setScript(packId, square);
+          await repository.addMemes(packId, [
+            incoming('a.png', png(width: 2, height: 2)),
+          ]);
+
+          final summary = await repository.addMemes(packId, [
+            incoming('late.png', png(width: 3, height: 3)),
+          ]);
+
+          expect(summary, const ImportSummary(rejected: 1));
+        });
+
+        test('adds nothing when the rules cannot be run', () async {
+          await repository.setScript(
+            packId,
+            'return { check = function(meme)\n'
+            '  if meme.name == "b.png" then error("broken") end\nend }',
+          );
+
+          await expectLater(
+            repository.addMemes(packId, [
+              incoming('a.png', png()),
+              incoming('b.png', png(width: 2)),
+            ]),
+            throwsA(
+              isA<PackScriptException>()
+                  .having((e) => e.message, 'message', 'broken')
+                  .having((e) => e.line, 'line', 2),
+            ),
+          );
+
+          expect(filesOf(packId), ['pack.lua']);
+          expect((await repository.getPack(packId))!.memes, isEmpty);
+
+          await expectLater(
+            repository.setScript(packId, 'return {'),
+            completes,
+            reason: 'the repository stores a script, the editor checks it',
+          );
+          await expectLater(
+            repository.addMemes(packId, [incoming('a.png', png())]),
+            throwsA(isA<PackScriptException>()),
+          );
+        });
+
+        test('keeps two files of one name apart', () async {
+          final summary = await repository.addMemes(packId, [
+            incoming('a.png', png()),
+            incoming('a.png', png(width: 2)),
+          ]);
+
+          expect(summary, const ImportSummary(added: 2));
+          expect(filesOf(packId), ['a-1.png', 'a.png', 'pack.lua']);
+        });
+      });
+
+      group('the rules of a pack', () {
+        test('are none to begin with', () async {
+          expect(await repository.getScript(packId), isEmpty);
+          expect(await repository.getScript('nope'), isEmpty);
+        });
+
+        test('stay as they are whatever happens to the pack', () async {
+          const script = '-- mine\nreturn {}\n';
+          await repository.setScript(packId, script);
+
+          await repository.addMemes(packId, [incoming('a.png', png())]);
+          await repository.renamePack(packId, name: 'q');
+          final meme = (await repository.getPack(packId))!.memes.single;
+          await repository.recordUse(packId, meme.id);
+          await repository.deleteMeme(packId, meme.id);
+
+          expect(await repository.getScript(packId), script);
+          expect((await repository.getPack(packId))!.name, 'q');
+          expect(await repository.getAllMemesPackage(), hasLength(1));
+        });
+
+        test('can be taken away again', () async {
+          await repository.setScript(packId, 'return {}');
+          await repository.setScript(packId, '');
+
+          expect(await repository.getScript(packId), isEmpty);
+        });
+
+        test('cannot be given to a pack that does not exist', () async {
+          await expectLater(
+            repository.setScript('nope', 'return {}'),
+            throwsStateError,
+          );
+        });
+      });
 
       test('copies the files in and describes them', () async {
         final summary = await repository.addMemes(packId, [
@@ -326,7 +489,7 @@ void main() {
         () async {
           await repository.addMemes(packId, [
             incoming('../../evil.png', png()),
-            incoming(PackManifest.fileName, png(width: 2)),
+            incoming(PackDocument.fileName, png(width: 2)),
             incoming('.hidden', png(width: 3)),
             incoming('', png(width: 4)),
           ]);
@@ -334,7 +497,7 @@ void main() {
           final pack = (await repository.getPack(packId))!;
           expect(
             [for (final meme in pack.memes) meme.content.asset!.relativePath],
-            ['meme.._.._evil.png', 'mememanifest.json', 'meme.hidden', 'meme'],
+            ['meme.._.._evil.png', 'memepack.lua', 'meme.hidden', 'meme'],
           );
           expect(File(p.join(root.path, 'evil.png')).existsSync(), isFalse);
           expect(readManifest(packId)['pack'], isA<Map<String, Object?>>());
@@ -525,7 +688,7 @@ void main() {
 
       expect(await repository.getAllMemesPackage(), [pack]);
       expect(
-        File(p.join(memes.path, 'kaomoji', 'manifest.json.tmp')).existsSync(),
+        File(p.join(memes.path, 'kaomoji', 'pack.lua.tmp')).existsSync(),
         isFalse,
       );
     });

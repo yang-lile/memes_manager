@@ -4,7 +4,8 @@ import 'package:memes_manager/memes_package/model/meme_pack.dart';
 part 'pack_manifest.freezed.dart';
 part 'pack_manifest.g.dart';
 
-/// The content of the `manifest.json` stored in every pack directory.
+/// What the app knows about a pack: the data in its `pack.lua`. See
+/// `PackDocument` for the file around it.
 @freezed
 abstract class PackManifest with _$PackManifest {
   const factory({
@@ -14,6 +15,5 @@ abstract class PackManifest with _$PackManifest {
 
   factory fromJson(Map<String, Object?> json) => _$PackManifestFromJson(json);
 
-  static const fileName = 'manifest.json';
   static const currentSchemaVersion = 1;
 }

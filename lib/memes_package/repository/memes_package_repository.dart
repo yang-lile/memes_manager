@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -11,6 +10,8 @@ import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/model/pack_manifest.dart';
+import 'package:memes_manager/memes_package/script/pack_document.dart';
+import 'package:memes_manager/memes_package/script/pack_script.dart';
 import 'package:memes_manager/memes_package/service/media_sniffer.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
 import 'package:path/path.dart' as p;
@@ -28,12 +29,13 @@ MemesPackageRepository memesPackageRepository(Ref ref) =>
 /// ```text
 /// memes/
 ///   <pack id>/
-///     manifest.json   everything known about the pack and its memes
-///     cat.gif         the files, addressed relative to the pack directory
+///     pack.lua   everything known about the pack and its memes, and the
+///                rules its author wrote for it: see [PackDocument]
+///     cat.gif    the files, addressed relative to the pack directory
 /// ```
 ///
-/// The manifest is the source of truth. A directory without one is treated as
-/// a folder of files dropped in by hand and gets adopted on the next load.
+/// The `pack.lua` is the source of truth. A directory without one is treated
+/// as a folder of files dropped in by hand and gets adopted on the next load.
 class MemesPackageRepository {
   new(
     this._workDirectoryService, {
@@ -70,11 +72,25 @@ class MemesPackageRepository {
     });
   }
 
-  /// Writes [pack] to its manifest, creating the pack directory if needed.
-  Future<void> savePack(MemePack pack) async {
+  /// Writes [pack] to its `pack.lua`, creating the pack directory if needed.
+  ///
+  /// The script of the pack stays as it is, unless [script] gives another.
+  Future<void> savePack(MemePack pack, {String? script}) async {
     final directory = _workDirectoryService.getPackDirectory(pack.id);
     await directory.create(recursive: true);
-    await _writeManifest(directory, pack);
+    await _writeDocument(directory, pack, script: script);
+  }
+
+  /// The script of the pack identified by [packId]: the rules its author
+  /// wrote, as Lua code. Empty when there are none.
+  Future<String> getScript(String packId) =>
+      _scriptIn(_workDirectoryService.getPackDirectory(packId));
+
+  /// Replaces the script of the pack identified by [packId].
+  Future<void> setScript(String packId, String script) async {
+    final pack = await getPack(packId);
+    if (pack == null) throw StateError('No pack with id $packId');
+    await savePack(pack, script: script);
   }
 
   /// Loads the pack identified by [packId], or `null` if there is none.
@@ -99,7 +115,11 @@ class MemesPackageRepository {
   /// Copies [files] into the pack identified by [packId].
   ///
   /// A file the pack already holds, whatever its name, is not added twice,
-  /// and a file in a format the app cannot keep is left out.
+  /// and a file in a format the app cannot keep is left out. So is a file
+  /// that the script of the pack turns away.
+  ///
+  /// Throws a [PackScriptException] when the script cannot be run. Nothing
+  /// is added then.
   Future<ImportSummary> addMemes(
     String packId,
     Iterable<IncomingFile> files,
@@ -109,30 +129,59 @@ class MemesPackageRepository {
 
     final directory = _workDirectoryService.getPackDirectory(packId);
     final hashes = {for (final meme in pack.memes) ?meme.content.asset?.sha256};
-    final added = <Meme>[];
+    final added = <(Meme, String, Uint8List)>[];
     var duplicates = 0;
     var unsupported = 0;
-    for (final file in files) {
-      final bytes = await file.readAsBytes();
-      final fileName = _freeFileName(directory, file.name);
-      final content = _describe(bytes, relativePath: fileName);
-      if (content == null) {
-        unsupported++;
-      } else if (!hashes.add(content.asset!.sha256)) {
-        duplicates++;
-      } else {
-        await File(p.join(directory.path, fileName)).writeAsBytes(bytes);
-        added.add(Meme(id: _newId(), content: content, addedAt: _now()));
+    var rejected = 0;
+    String? rejection;
+    final rules = PackScript.load(await _scriptIn(directory));
+    try {
+      final taken = <String>{};
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        final fileName = _freeFileName(directory, file.name, taken: taken);
+        final content = _describe(bytes, relativePath: fileName);
+        if (content == null) {
+          unsupported++;
+          continue;
+        }
+        if (hashes.contains(content.asset!.sha256)) {
+          duplicates++;
+          continue;
+        }
+        final meme = Meme(id: _newId(), content: content, addedAt: _now());
+        final reason = rules?.check(meme, pack);
+        if (reason != null) {
+          rejected++;
+          if (reason.isNotEmpty) rejection ??= reason;
+          continue;
+        }
+        hashes.add(content.asset!.sha256);
+        taken.add(fileName);
+        added.add((meme, fileName, bytes));
       }
+    } finally {
+      rules?.close();
     }
 
+    // Files are written once the script has heard of them all, so that a
+    // script that fails half way leaves nothing behind.
+    for (final (_, fileName, bytes) in added) {
+      await File(p.join(directory.path, fileName)).writeAsBytes(bytes);
+    }
     if (added.isNotEmpty) {
-      await savePack(pack.copyWith(memes: [...pack.memes, ...added]));
+      await savePack(
+        pack.copyWith(
+          memes: [...pack.memes, for (final (meme, _, _) in added) meme],
+        ),
+      );
     }
     return ImportSummary(
       added: added.length,
       duplicates: duplicates,
       unsupported: unsupported,
+      rejected: rejected,
+      rejection: rejection,
     );
   }
 
@@ -203,16 +252,22 @@ class MemesPackageRepository {
   }
 
   /// Picks a file name for [name] that is safe on every file system and not
-  /// taken in [directory].
-  String _freeFileName(Directory directory, String name) {
+  /// taken, by a file in [directory] or by one of [taken].
+  String _freeFileName(
+    Directory directory,
+    String name, {
+    Set<String> taken = const {},
+  }) {
     var safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
-    if (safe.isEmpty || safe.startsWith('.') || safe == PackManifest.fileName) {
+    if (safe.isEmpty || safe.startsWith('.') || safe == PackDocument.fileName) {
       safe = 'meme$safe';
     }
     final stem = p.basenameWithoutExtension(safe);
     final extension = p.extension(safe);
     var candidate = safe;
-    for (var n = 1; File(p.join(directory.path, candidate)).existsSync(); n++) {
+    bool isTaken(String name) =>
+        taken.contains(name) || File(p.join(directory.path, name)).existsSync();
+    for (var n = 1; isTaken(candidate); n++) {
       candidate = '$stem-$n$extension';
     }
     return candidate;
@@ -221,13 +276,12 @@ class MemesPackageRepository {
   Future<MemePack?> _loadPack(Directory directory) async {
     final file = _manifestOf(directory);
     try {
-      final json = jsonDecode(await file.readAsString());
-      return PackManifest.fromJson(json as Map<String, Object?>).pack;
+      return PackDocument.decode(await file.readAsString()).manifest.pack;
     } on Object catch (error, stackTrace) {
-      // A manifest that cannot be read must not take the other packs down
+      // A pack whose data cannot be read must not take the other packs down
       // with it. The files are still there, so index them again.
       logger.w(
-        'Unreadable manifest in ${directory.path}, rebuilding it',
+        'Unreadable pack data in ${directory.path}, rebuilding it',
         error: error,
         stackTrace: stackTrace,
       );
@@ -240,8 +294,8 @@ class MemesPackageRepository {
   /// The folder name gives the pack its name, using the historical
   /// `name_author` convention, and the folder is renamed to the new pack id.
   ///
-  /// With [keepIdentity] the folder already is a pack whose manifest got
-  /// lost or damaged: it keeps its id, and so its name on disk.
+  /// With [keepIdentity] the folder already is a pack whose data got lost
+  /// or damaged: it keeps its id, its name on disk, and its script.
   Future<MemePack> _adoptDirectory(
     Directory directory, {
     required bool keepIdentity,
@@ -261,7 +315,7 @@ class MemesPackageRepository {
     final memes = <Meme>[];
     for (final file in files) {
       final fileName = p.basename(file.path);
-      if (fileName.startsWith('.') || fileName == PackManifest.fileName) {
+      if (fileName.startsWith('.') || fileName == PackDocument.fileName) {
         continue;
       }
       final content = await _readContent(file, relativePath: fileName);
@@ -281,12 +335,24 @@ class MemesPackageRepository {
         : await directory.rename(
             _workDirectoryService.getPackDirectory(pack.id).path,
           );
-    await _writeManifest(packDirectory, pack);
+    await _writeDocument(packDirectory, pack);
     return pack;
   }
 
   File _manifestOf(Directory directory) =>
-      File(p.join(directory.path, PackManifest.fileName));
+      File(p.join(directory.path, PackDocument.fileName));
+
+  /// The script in the `pack.lua` of [directory], readable or not.
+  Future<String> _scriptIn(Directory directory) async {
+    final file = _manifestOf(directory);
+    if (!file.existsSync()) return '';
+    try {
+      return PackDocument.scriptOf(await file.readAsString());
+    } on FileSystemException {
+      // Not text at all: nothing an author wrote.
+      return '';
+    }
+  }
 
   /// Describes [file], or returns `null` when it is not a supported format.
   Future<MemeContent?> _readContent(
@@ -326,15 +392,20 @@ class MemesPackageRepository {
     };
   }
 
-  Future<void> _writeManifest(Directory directory, MemePack pack) async {
+  Future<void> _writeDocument(
+    Directory directory,
+    MemePack pack, {
+    String? script,
+  }) async {
     final target = _manifestOf(directory);
-    // Write next to the manifest and swap, so a crash never leaves a
-    // half-written manifest behind.
-    final temporary = File('${target.path}.tmp');
-    await temporary.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(PackManifest(pack: pack)),
-      flush: true,
+    final document = PackDocument(
+      manifest: PackManifest(pack: pack),
+      script: script ?? await _scriptIn(directory),
     );
+    // Write next to the file and swap, so a crash never leaves a
+    // half-written pack behind.
+    final temporary = File('${target.path}.tmp');
+    await temporary.writeAsString(document.encode(), flush: true);
     await temporary.rename(target.path);
   }
 }

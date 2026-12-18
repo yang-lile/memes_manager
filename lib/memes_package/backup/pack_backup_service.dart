@@ -8,6 +8,7 @@ import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/pack_manifest.dart';
 import 'package:memes_manager/memes_package/repository/memes_package_repository.dart';
+import 'package:memes_manager/memes_package/script/pack_document.dart';
 import 'package:memes_manager/work_directory/service/work_directory_service.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
@@ -89,8 +90,8 @@ class PackBackupService {
         if (pack == null) throw StateError('No pack with id $packId');
 
         await encoder.addFile(
-          _workDirectoryService.getPackFile(packId, PackManifest.fileName),
-          '$packId/${PackManifest.fileName}',
+          _workDirectoryService.getPackFile(packId, PackDocument.fileName),
+          '$packId/${PackDocument.fileName}',
         );
         for (final meme in pack.memes) {
           final relativePath = meme.content.asset?.relativePath;
@@ -118,7 +119,7 @@ class PackBackupService {
   /// exists only gains the memes it lacks.
   ///
   /// Throws a [FormatException] when [backup] is not a pack file: any other
-  /// zip is turned away, even one that happens to hold a manifest.
+  /// zip is turned away, even one that happens to hold a `pack.lua`.
   Future<RestoreSummary> restore(File backup) async {
     final input = InputFileStream(backup.path);
     try {
@@ -128,7 +129,7 @@ class PackBackupService {
       final manifests = [
         for (final entry in archive)
           if (entry.isFile &&
-              p.posix.basename(entry.name) == PackManifest.fileName)
+              p.posix.basename(entry.name) == PackDocument.fileName)
             entry,
       ];
       final type = archive.find(PackFile.mimeTypeEntry);
@@ -154,13 +155,8 @@ class PackBackupService {
     ArchiveFile manifestEntry,
     RestoreSummary summary,
   ) async {
-    final PackManifest manifest;
-    try {
-      final json = jsonDecode(utf8.decode(manifestEntry.content));
-      manifest = PackManifest.fromJson(json as Map<String, Object?>);
-    } on Object catch (error) {
-      throw FormatException('Unreadable manifest: $error');
-    }
+    final document = PackDocument.decode(utf8.decode(manifestEntry.content));
+    final manifest = document.manifest;
     if (manifest.schemaVersion > PackManifest.currentSchemaVersion) {
       throw const FormatException('Made by a newer version of the app');
     }
@@ -221,6 +217,8 @@ class PackBackupService {
       (existing ?? backedUp).copyWith(
         memes: [...?existing?.memes, ...restored],
       ),
+      // A pack the app already has keeps the rules it has.
+      script: existing == null ? document.script : null,
     );
     return RestoreSummary(
       packs: summary.packs + 1,

@@ -12,6 +12,7 @@ class PackHeader extends StatelessWidget {
     required this.onShare,
     required this.onAddFromFiles,
     required this.onRename,
+    required this.onEditRules,
     required this.onSave,
     required this.onDelete,
     super.key,
@@ -25,6 +26,7 @@ class PackHeader extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback onAddFromFiles;
   final VoidCallback onRename;
+  final VoidCallback onEditRules;
   final VoidCallback onSave;
   final VoidCallback onDelete;
 
@@ -92,6 +94,11 @@ class PackHeader extends StatelessWidget {
                     icon: Icons.edit_outlined,
                     label: l10n.packRename,
                     onSelected: onRename,
+                  ),
+                  MenuAction(
+                    icon: Icons.rule,
+                    label: l10n.packRules,
+                    onSelected: onEditRules,
                   ),
                   MenuAction(
                     icon: Icons.save_alt,

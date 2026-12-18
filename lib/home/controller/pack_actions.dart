@@ -54,6 +54,12 @@ class PackActions {
     _ref.invalidate(getMemesPackagesRiverpodProvider);
   }
 
+  /// The rules of the pack identified by [packId], as Lua code.
+  Future<String> getPackScript(String packId) => _repository.getScript(packId);
+
+  Future<void> setPackScript(String packId, String script) =>
+      _repository.setScript(packId, script);
+
   Future<void> deletePack(String packId) async {
     await _repository.deletePack(packId);
     _ref.invalidate(getMemesPackagesRiverpodProvider);

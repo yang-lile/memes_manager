@@ -9,11 +9,13 @@ import 'package:memes_manager/home/controller/pack_actions.dart';
 import 'package:memes_manager/home/riverpod/memes_packages_riverpod.dart';
 import 'package:memes_manager/home/view/create_pack_dialog.dart';
 import 'package:memes_manager/home/view/memes_grid_view.dart';
+import 'package:memes_manager/home/view/pack_script_page.dart';
 import 'package:memes_manager/home/widgets/action_menu.dart';
 import 'package:memes_manager/home/widgets/choose_pack_sheet.dart';
 import 'package:memes_manager/home/widgets/confirm_delete_dialog.dart';
 import 'package:memes_manager/home/widgets/empty_state.dart';
 import 'package:memes_manager/home/widgets/pack_header.dart';
+import 'package:memes_manager/home/widgets/script_error.dart';
 import 'package:memes_manager/intake/service/share_intake_service.dart';
 import 'package:memes_manager/l10n/l10n.dart';
 import 'package:memes_manager/memes_package/backup/pack_backup_service.dart';
@@ -21,6 +23,7 @@ import 'package:memes_manager/memes_package/backup/pack_file.dart';
 import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
+import 'package:memes_manager/memes_package/script/pack_script.dart';
 
 class HomePage extends ConsumerWidget {
   const new({super.key});
@@ -100,6 +103,8 @@ class HomeView extends HookConsumerWidget {
         message = await action();
       } on FormatException {
         message = l10n.restoreInvalid;
+      } on PackScriptException catch (error) {
+        message = l10n.scriptFailed(describeScriptError(l10n, error));
       } on Object catch (error) {
         message = l10n.actionFailed(error.toString());
       } finally {
@@ -110,11 +115,18 @@ class HomeView extends HookConsumerWidget {
       }
     }
 
-    String describe(ImportSummary summary) => l10n.importSummary(
-      summary.added,
-      summary.duplicates,
-      summary.unsupported,
-    );
+    String describe(ImportSummary summary) => [
+      l10n.importSummary(
+        summary.added,
+        summary.duplicates,
+        summary.unsupported,
+      ),
+      if (summary.rejected > 0)
+        switch (summary.rejection) {
+          null => l10n.importRejected(summary.rejected),
+          final reason => l10n.importRejectedBecause(summary.rejected, reason),
+        },
+    ].join('\n');
 
     String describeRestore(RestoreSummary summary) => l10n.restoreSummary(
       summary.packs,
@@ -150,6 +162,15 @@ class HomeView extends HookConsumerWidget {
       if (input == null) return null;
       await actions.renamePack(pack.id, name: input.name, author: input.author);
       return null;
+    }
+
+    Future<String?> editRules(MemePack pack) async {
+      final script = await actions.getPackScript(pack.id);
+      if (!context.mounted) return null;
+      final edited = await showPackScriptEditor(context, script: script);
+      if (edited == null) return null;
+      await actions.setPackScript(pack.id, edited);
+      return l10n.scriptSaved;
     }
 
     Future<String?> deletePack(MemePack pack) async {
@@ -317,6 +338,7 @@ class HomeView extends HookConsumerWidget {
                       onAddFromFiles: () =>
                           run(() => pickAndAdd(pack, fromGallery: false)),
                       onRename: () => run(() => renamePack(pack)),
+                      onEditRules: () => run(() => editRules(pack)),
                       onSave: () => run(() => export([pack])),
                       onDelete: () => run(() => deletePack(pack)),
                     ),
