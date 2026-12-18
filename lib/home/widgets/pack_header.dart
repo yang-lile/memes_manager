@@ -45,7 +45,7 @@ class PackHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              PackCover(pack: pack, size: 72),
+              PackCoverView(pack: pack, size: 72),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(

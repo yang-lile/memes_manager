@@ -10,7 +10,11 @@ void main() {
   });
 
   test('read back what they wrote', () {
-    const settings = AppSettings(author: '小李', memeLayout: MemeLayout.masonry);
+    const settings = AppSettings(
+      author: '小李',
+      lastPackId: 'cats',
+      memeLayout: MemeLayout.masonry,
+    );
 
     expect(AppSettings.fromJson(settings.toJson()), settings);
   });

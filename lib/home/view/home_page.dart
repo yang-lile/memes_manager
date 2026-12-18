@@ -24,6 +24,7 @@ import 'package:memes_manager/memes_package/model/import_summary.dart';
 import 'package:memes_manager/memes_package/model/incoming_file.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
 import 'package:memes_manager/memes_package/script/pack_script.dart';
+import 'package:memes_manager/settings/controller/settings.dart';
 import 'package:memes_manager/settings/view/settings_page.dart';
 
 class HomePage extends ConsumerWidget {
@@ -64,11 +65,15 @@ class HomeView extends HookConsumerWidget {
     final busy = useState(false);
 
     // The pack on screen is remembered by id, since adding a pack moves the
-    // others around.
-    final selectedPackId = useState<String?>(null);
+    // others around, and kept in the settings, so that the app opens on it
+    // next time and takes its colors.
+    final settings = ref.read(settingsProvider.notifier);
+    final selectedPackId = ref.watch(
+      settingsProvider.select((settings) => settings.lastPackId),
+    );
     final selectedIndex = max(
       0,
-      memesPackages.indexWhere((pack) => pack.id == selectedPackId.value),
+      memesPackages.indexWhere((pack) => pack.id == selectedPackId),
     );
     final tabController = useTabController(
       initialLength: memesPackages.length,
@@ -76,9 +81,14 @@ class HomeView extends HookConsumerWidget {
       keys: [for (final pack in memesPackages) pack.id],
     );
     useEffect(() {
-      void remember() =>
-          selectedPackId.value = memesPackages[tabController.index].id;
+      void remember() {
+        if (memesPackages.isEmpty) return;
+        unawaited(settings.setLastPack(memesPackages[tabController.index].id));
+      }
 
+      // A pack that is gone leaves another on screen, which is now the one
+      // to remember, once the page is built.
+      WidgetsBinding.instance.addPostFrameCallback((_) => remember());
       tabController.addListener(remember);
       return () => tabController.removeListener(remember);
     }, [tabController]);
@@ -89,7 +99,7 @@ class HomeView extends HookConsumerWidget {
     /// Brings [pack] on screen. A pack that was just made is not among the
     /// tabs yet, and comes up once the list is loaded again.
     void select(MemePack pack) {
-      selectedPackId.value = pack.id;
+      unawaited(settings.setLastPack(pack.id));
       final index = memesPackages.indexWhere((other) => other.id == pack.id);
       if (index >= 0) tabController.animateTo(index);
     }

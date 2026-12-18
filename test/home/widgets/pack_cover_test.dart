@@ -12,7 +12,7 @@ import '../../helpers/helpers.dart';
 
 void main() {
   Future<void> pumpCover(WidgetTester tester, MemePack pack) =>
-      tester.pumpApp(Center(child: PackCover(pack: pack)));
+      tester.pumpApp(Center(child: PackCoverView(pack: pack)));
 
   Finder picture(String name) => find.image(
     Image.file(File(p.join('root', 'memes', 'id-cats', name))).image,

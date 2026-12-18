@@ -68,6 +68,13 @@ class Settings extends _$Settings {
     await ref.read(settingsStoreProvider).save(state);
   }
 
+  /// Remembers the pack identified by [packId] as the one on screen.
+  Future<void> setLastPack(String packId) async {
+    if (state.lastPackId == packId) return;
+    state = state.copyWith(lastPackId: packId);
+    await ref.read(settingsStoreProvider).save(state);
+  }
+
   Future<void> setMemeLayout(MemeLayout layout) async {
     state = state.copyWith(memeLayout: layout);
     await ref.read(settingsStoreProvider).save(state);

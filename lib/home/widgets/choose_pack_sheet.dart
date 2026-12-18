@@ -55,7 +55,7 @@ Future<PackChoice?> showChoosePackSheet(
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 24,
                       ),
-                      leading: PackCover(pack: pack, size: 48),
+                      leading: PackCoverView(pack: pack, size: 48),
                       title: Text(pack.name),
                       subtitle: Text(l10n.packMemeCount(pack.memes.length)),
                       onTap: () =>

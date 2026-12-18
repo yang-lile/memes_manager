@@ -7,15 +7,26 @@ const fallbackSeedColor = Color(0xFFFF8A00);
 /// The Material 3 theme of the app, in its Expressive variant wherever the
 /// components have one.
 ///
-/// [accent] is the accent the system drew from the wallpaper. With it the app
-/// takes the colors of the rest of the phone, without it colors of its own.
-ThemeData buildAppTheme({required Brightness brightness, Color? accent}) {
+/// The colors come from the first of these there is:
+///
+/// - [packColor], drawn from the cover of the pack on screen. The scheme
+///   keeps close to it, as Material does for colors taken from content.
+/// - [accent], the accent the system drew from the wallpaper, so that the
+///   app takes the colors of the rest of the phone.
+/// - colors of the app's own.
+ThemeData buildAppTheme({
+  required Brightness brightness,
+  Color? accent,
+  Color? packColor,
+}) {
   final colorScheme = ColorScheme.fromSeed(
-    seedColor: accent ?? fallbackSeedColor,
+    seedColor: packColor ?? accent ?? fallbackSeedColor,
     brightness: brightness,
-    dynamicSchemeVariant: accent == null
-        ? DynamicSchemeVariant.vibrant
-        : DynamicSchemeVariant.tonalSpot,
+    dynamicSchemeVariant: switch ((packColor, accent)) {
+      (Color(), _) => DynamicSchemeVariant.content,
+      (null, Color()) => DynamicSchemeVariant.tonalSpot,
+      (null, null) => DynamicSchemeVariant.vibrant,
+    },
   );
   const expressive = StyleVariant.material3Expressive;
 

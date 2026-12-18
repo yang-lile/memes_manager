@@ -26,6 +26,9 @@ abstract class AppSettings with _$AppSettings {
   const factory({
     /// Given to new packs that are made without an author.
     String? author,
+
+    /// The pack that was on screen last, to come back to.
+    String? lastPackId,
     @JsonKey(unknownEnumValue: MemeLayout.cards)
     @Default(MemeLayout.cards)
     MemeLayout memeLayout,

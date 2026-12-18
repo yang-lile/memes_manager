@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:memes_manager/home/widgets/empty_state.dart';
 import 'package:memes_manager/home/widgets/meme_details.dart';
 import 'package:memes_manager/home/widgets/meme_sheet.dart';
 import 'package:memes_manager/l10n/l10n.dart';
+import 'package:memes_manager/memes_package/model/media_asset.dart';
 import 'package:memes_manager/memes_package/model/meme.dart';
 import 'package:memes_manager/memes_package/model/meme_content.dart';
 import 'package:memes_manager/memes_package/model/meme_pack.dart';
@@ -231,25 +233,36 @@ class MemeTile extends ConsumerWidget {
       );
     }
 
-    final (color, radius, padding, fit) = switch (layout) {
+    // The corners of a picture follow those of its tile, less the room
+    // between them, so that square pictures do not stand out on round tiles.
+    final (color, radius, padding, fit, pictureRadius) = switch (layout) {
       MemeLayout.cards => (
         colorScheme.surfaceContainerHigh,
         16.0,
         8.0,
         BoxFit.contain,
+        8.0,
       ),
-      MemeLayout.stickers => (Colors.transparent, 20.0, 6.0, BoxFit.contain),
+      MemeLayout.stickers => (
+        Colors.transparent,
+        20.0,
+        6.0,
+        BoxFit.contain,
+        12.0,
+      ),
       MemeLayout.photos => (
         colorScheme.surfaceContainerHigh,
         0.0,
         0.0,
         BoxFit.cover,
+        0.0,
       ),
       MemeLayout.masonry => (
         colorScheme.surfaceContainerHigh,
         12.0,
         0.0,
         BoxFit.cover,
+        0.0,
       ),
     };
     // Text and placeholders need room that a picture does not.
@@ -271,7 +284,12 @@ class MemeTile extends ConsumerWidget {
           onLongPress: showDetails,
           child: Padding(
             padding: EdgeInsets.all(room),
-            child: MemeContentView(packId: packId, meme: meme, fit: fit),
+            child: MemeContentView(
+              packId: packId,
+              meme: meme,
+              fit: fit,
+              radius: pictureRadius,
+            ),
           ),
         ),
       ),
@@ -285,6 +303,7 @@ class MemeContentView extends ConsumerWidget {
     required this.packId,
     required this.meme,
     this.fit = BoxFit.contain,
+    this.radius = 0,
     super.key,
   });
 
@@ -294,18 +313,18 @@ class MemeContentView extends ConsumerWidget {
   /// How a picture fills its room.
   final BoxFit fit;
 
+  /// How round the corners of a picture are.
+  final double radius;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final workDirectory = ref.watch(workDirectoryServiceProvider);
     final colorScheme = Theme.of(context).colorScheme;
 
     return switch (meme.content) {
-      // Small pictures are scaled up, so that all memes come at one size.
-      ImageContent(:final asset) => Image.file(
+      ImageContent(:final asset) => _picture(
         workDirectory.getPackFile(packId, asset.relativePath),
-        fit: fit,
-        width: double.infinity,
-        height: double.infinity,
+        asset,
       ),
       TextContent(:final text) => FittedBox(child: Text(text)),
       // Playback is not implemented yet, so these show what they are
@@ -320,5 +339,35 @@ class MemeContentView extends ConsumerWidget {
         ),
       ),
     };
+  }
+
+  /// The picture in [file], with round corners where the picture is, not
+  /// where its room is: a wide picture in a square room is rounded at its
+  /// own edges.
+  Widget _picture(File file, MediaAsset asset) {
+    // Small pictures are scaled up, so that all memes come at one size.
+    Widget image(BoxFit fit) => Image.file(
+      file,
+      fit: fit,
+      width: double.infinity,
+      height: double.infinity,
+    );
+    if (radius == 0) return image(fit);
+
+    final corners = BorderRadius.circular(radius);
+    final (width, height) = (asset.width, asset.height);
+    if (fit != BoxFit.contain ||
+        width == null ||
+        height == null ||
+        width <= 0 ||
+        height <= 0) {
+      return ClipRRect(borderRadius: corners, child: image(fit));
+    }
+    return Center(
+      child: AspectRatio(
+        aspectRatio: width / height,
+        child: ClipRRect(borderRadius: corners, child: image(BoxFit.cover)),
+      ),
+    );
   }
 }

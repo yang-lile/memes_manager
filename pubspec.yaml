@@ -22,6 +22,7 @@ dependencies:
   intl: any
   json_annotation: ^4.12.0
   logger: ^2.8.0
+  material_color_utilities: ^0.13.0
   material_hooks: ^0.1.0
   material_ui: ^1.14.0
   meta: ^1.19.0

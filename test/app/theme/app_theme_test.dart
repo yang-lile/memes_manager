@@ -23,6 +23,26 @@ void main() {
     );
   });
 
+  test('takes the colors of the pack on screen before any other', () {
+    const accent = Color(0xFF3F51B5);
+    const packColor = Color(0xFFE53935);
+
+    final theme = buildAppTheme(
+      brightness: Brightness.dark,
+      accent: accent,
+      packColor: packColor,
+    );
+
+    expect(
+      theme.colorScheme,
+      ColorScheme.fromSeed(
+        seedColor: packColor,
+        brightness: Brightness.dark,
+        dynamicSchemeVariant: DynamicSchemeVariant.content,
+      ),
+    );
+  });
+
   test('comes in light and in dark', () {
     final light = buildAppTheme(brightness: Brightness.light);
     final dark = buildAppTheme(brightness: Brightness.dark);

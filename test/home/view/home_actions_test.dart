@@ -149,6 +149,7 @@ void main() {
     WidgetTester tester,
     List<MemePack> packs, {
     AppSettings settings = const AppSettings(),
+    MemorySettingsStore? store,
   }) async {
     shares = StreamController();
     addTearDown(shares.close);
@@ -165,7 +166,7 @@ void main() {
         packActionsProvider.overrideWithValue(actions),
         sharedFilesProvider.overrideWith((ref) => shares.stream),
       ],
-      settings: MemorySettingsStore(settings),
+      settings: store ?? MemorySettingsStore(settings),
     );
     await settle(tester);
   }
@@ -325,6 +326,43 @@ void main() {
       await tester.tap(find.widgetWithText(Tab, 'dogs'));
       await settle(tester);
     }
+
+    testWidgets('opens on the pack that was on screen last time', (
+      tester,
+    ) async {
+      final store = MemorySettingsStore(
+        const AppSettings(lastPackId: 'id-dogs'),
+      );
+      await pumpHome(tester, packs, store: store);
+
+      expect(find.text('2 个表情'), findsOneWidget);
+      expect(find.byType(MemeTile), findsNWidgets(2));
+    });
+
+    testWidgets('remembers the pack that comes on screen', (tester) async {
+      final store = MemorySettingsStore();
+      await pumpHome(tester, packs, store: store);
+      expect(store.saved.lastPackId, 'id-cats');
+
+      await showDogs(tester);
+      expect(store.saved.lastPackId, 'id-dogs');
+
+      // A pack that is gone leaves the next one on screen, remembered.
+      await choose(tester, packMenu, '删除表情包组');
+      await tester.tap(find.text('删除'));
+      await settle(tester);
+      expect(store.saved.lastPackId, 'id-cats');
+    });
+
+    testWidgets('opens on the first pack when the last one is gone', (
+      tester,
+    ) async {
+      final store = MemorySettingsStore(const AppSettings(lastPackId: 'gone'));
+      await pumpHome(tester, packs, store: store);
+
+      expect(find.text('1 个表情'), findsOneWidget);
+      expect(store.saved.lastPackId, 'id-cats');
+    });
 
     testWidgets('introduces the pack on screen', (tester) async {
       final author = imagePack('dogs', 2).copyWith(author: '作者甲');

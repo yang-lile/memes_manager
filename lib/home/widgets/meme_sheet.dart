@@ -39,7 +39,11 @@ Future<MemeAction?> showMemeSheet(
                 height: 220,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: MemeContentView(packId: packId, meme: meme),
+                  child: MemeContentView(
+                    packId: packId,
+                    meme: meme,
+                    radius: 12,
+                  ),
                 ),
               ),
             ),

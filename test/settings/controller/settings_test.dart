@@ -53,6 +53,18 @@ void main() {
     expect(File('${settingsFile().path}.tmp').existsSync(), isFalse);
   });
 
+  test('remember the pack on screen', () async {
+    final container = app();
+    await container.read(settingsProvider.notifier).setLastPack('cats');
+    final written = settingsFile().lastModifiedSync();
+
+    // The same pack again changes nothing, and writes nothing.
+    await container.read(settingsProvider.notifier).setLastPack('cats');
+
+    expect(app().read(settingsProvider).lastPackId, 'cats');
+    expect(settingsFile().lastModifiedSync(), written);
+  });
+
   test('an empty author means none', () async {
     final container = app();
     await container.read(settingsProvider.notifier).setAuthor('小李');

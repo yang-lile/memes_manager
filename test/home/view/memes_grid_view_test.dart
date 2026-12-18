@@ -133,15 +133,54 @@ void main() {
       expect(find.byType(MemeTile), findsNWidgets(5));
       expect(radiusOf(tester, 'wide'), 16);
       expect(frameOf(tester, 'wide').color, isNot(Colors.transparent));
-      expect(fitOf(tester, 'wide'), BoxFit.contain);
+      expect(fitOf(tester, 'wide'), BoxFit.cover);
       expect(sizeOf(tester, 'wide'), sizeOf(tester, 'tall'));
+    });
+
+    testWidgets('cards round each picture at its own edges', (tester) async {
+      await pumpGrid(tester, shapes);
+
+      Finder within(String id, Type type) => find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is MemeTile && widget.meme.id == id,
+        ),
+        matching: find.byType(type),
+      );
+
+      final clip = tester.widget<ClipRRect>(within('wide', ClipRRect));
+      expect(clip.borderRadius, BorderRadius.circular(8));
+      // The corners are those of the picture, not of the square around it.
+      final picture = tester.getSize(within('wide', ClipRRect));
+      expect(picture.width / picture.height, closeTo(2, 0.01));
+    });
+
+    testWidgets('a picture of unknown size is rounded as its room', (
+      tester,
+    ) async {
+      await pumpGrid(
+        tester,
+        samplePack(
+          'p',
+          memes: [
+            Meme(
+              id: 'm',
+              addedAt: DateTime.utc(2026),
+              content: MemeContent.image(asset: sampleAsset('m.png')),
+            ),
+          ],
+        ),
+      );
+
+      expect(find.byType(ClipRRect), findsOneWidget);
+      expect(find.byType(AspectRatio), findsNothing);
+      expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.contain);
     });
 
     testWidgets('stickers show every meme whole, on nothing', (tester) async {
       await pumpGrid(tester, shapes, layout: MemeLayout.stickers);
 
       expect(frameOf(tester, 'wide').color, Colors.transparent);
-      expect(fitOf(tester, 'wide'), BoxFit.contain);
+      expect(fitOf(tester, 'wide'), BoxFit.cover);
       // Smaller than cards, so more fit in a row.
       expect(sizeOf(tester, 'square').width, lessThanOrEqualTo(100));
     });
@@ -151,6 +190,7 @@ void main() {
 
       expect(radiusOf(tester, 'wide'), 0);
       expect(fitOf(tester, 'wide'), BoxFit.cover);
+      expect(find.byType(ClipRRect), findsNothing);
       expect(sizeOf(tester, 'wide').width, sizeOf(tester, 'wide').height);
       expect(tester.getTopLeft(find.byType(MemeTile).first).dx, 0);
     });
