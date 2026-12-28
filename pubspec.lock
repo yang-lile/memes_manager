@@ -327,10 +327,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_lua_bridge
-      sha256: "3192755143ba91e44ade658b53690fda3d60d89bc3024a6d0cf52b3ba6903750"
+      sha256: "3c86df9493a037b153281cc8ef84adad2a0876d09657b1c8829132374462e9d1"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.0"
+    version: "0.6.1"
   flutter_lua_bridge_codegen_annotation:
     dependency: transitive
     description:
